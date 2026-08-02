@@ -168,35 +168,50 @@ export function centerListBody(rows: any[], branches: string[], q: string, branc
 }
 
 // ============ 회원관리 - 목록 ============
-export function memberListBody(rows: any[], q: string): string {
+export function memberListBody(rows: any[], q: string, field: string = 'all'): string {
+  const total = rows.length
   const body = rows.length
     ? rows.map((r, i) => `
       <tr>
-        <td class="center">${i + 1}</td>
-        <td class="center">${esc(r.member_id)}</td>
+        <td class="center">${total - i}</td>
+        <td class="center"><a href="/sales?q=${encodeURIComponent(r.member_id)}" class="btn btn-blue btn-xs">매출등록</a></td>
+        <td class="center">${esc(r.sales_date || r.join_date) || '-'}</td>
         <td>${esc(r.name)}</td>
-        <td>${esc(r.phone)}</td>
-        <td class="center">${esc(r.rank)}</td>
-        <td class="center">${esc(r.sponsor_id) || '-'}</td>
+        <td class="center">${esc(r.center_name) || '-'}</td>
+        <td class="center">${esc(r.member_code) || '-'}</td>
+        <td class="center">${esc(r.member_id)}</td>
+        <td class="right">${num(r.sales_amount)}${r.sales_count ? `(${r.sales_count})` : ''}</td>
+        <td class="center">${Number(r.recognized) ? '<span style="color:#2e7d32;font-weight:700">V</span>' : '-'}</td>
+        <td class="right">${num(r.commission)}</td>
+        <td class="right">${num(r.c_point)}</td>
+        <td class="center">${num(r.left_perf)} / ${num(r.right_perf)}</td>
         <td class="center">${esc(r.recommender_id) || '-'}</td>
-        <td>${esc(r.center_name) || '-'}</td>
-        <td class="center">${esc(r.join_date)}</td>
-        <td class="center">${statusBadge(r.status)}</td>
+        <td class="center">${esc(r.sponsor_id) || '-'}</td>
       </tr>`).join('')
-    : `<tr class="empty-row"><td colspan="10">등록된 회원이 없습니다.</td></tr>`
+    : `<tr class="empty-row"><td colspan="14">등록된 회원이 없습니다.</td></tr>`
+  const opt = (v: string, t: string) => `<option value="${v}"${field === v ? ' selected' : ''}>${t}</option>`
   return `
   <form class="searchbar" method="GET" action="/member">
-    <input type="text" name="q" value="${esc(q)}" placeholder="회원ID/이름">
-    <button type="submit" class="btn btn-gray btn-sm">검색</button>
-    <a href="/member/new" class="btn btn-blue btn-sm">회원등록</a>
+    <select name="field" class="sel-sm">
+      ${opt('all', '전체')}${opt('name', '회원이름')}${opt('member_id', '회원아이디')}${opt('member_code', '회원코드')}${opt('center', '센터')}
+    </select>
+    <input type="text" name="q" value="${esc(q)}" placeholder="검색어">
+    <button type="submit" class="btn btn-gray btn-sm">search</button>
+    <a href="/api/member/excel${q ? `?q=${encodeURIComponent(q)}&field=${encodeURIComponent(field)}` : ''}" class="btn btn-green btn-sm"><i class="fas fa-file-excel"></i> EXCELL</a>
+    <a href="/member/new" class="btn btn-blue btn-sm">회원추가</a>
   </form>
-  <table class="data">
+  <div style="font-size:12px;color:#666;margin:4px 0 8px">전체 <b>${num(total)}</b>명</div>
+  <div style="overflow-x:auto">
+  <table class="data" style="min-width:1100px">
     <thead><tr>
-      <th class="center">No.</th><th class="center">회원ID</th><th>이름</th><th>연락처</th><th class="center">직급</th>
-      <th class="center">후원인</th><th class="center">추천인</th><th>소속센터</th><th class="center">가입일</th><th class="center">상태</th>
+      <th class="center">No.</th><th class="center">매출등록</th><th class="center">날짜</th><th>회원이름</th>
+      <th class="center">센터</th><th class="center">회원코드</th><th class="center">회원아이디</th>
+      <th class="right">매출</th><th class="center">인정</th><th class="right">발생수당</th><th class="right">C-Point</th>
+      <th class="center">좌/우 실적</th><th class="center">추천인ID</th><th class="center">후원인ID</th>
     </tr></thead>
     <tbody>${body}</tbody>
-  </table>`
+  </table>
+  </div>`
 }
 
 // 회원등록 폼
@@ -403,11 +418,21 @@ export function configBody(settings: Record<string, string>): string {
     .catch(function(err){alert('저장 실패');});return false;}</script>`
 }
 
-// ============ 회원 조직도 (계보) ============
-export function memberTreeBody(treeHtml: string): string {
+// ============ 회원 조직도 (계보) - 2진트리 카드 그래픽 ============
+export function memberTreeBody(treeHtml: string, root: string = '', depth: number = 4): string {
   return `
-  <h4 style="margin-bottom:14px;color:#444"><i class="fas fa-sitemap"></i> 후원 조직도 (계보도)</h4>
-  <div style="line-height:1.9;font-size:13px">${treeHtml || '<p style="color:#999">등록된 회원이 없습니다.</p>'}</div>`
+  <h4 style="margin-bottom:14px;color:#444"><i class="fas fa-sitemap"></i> 후원 조직도 (2진트리 계보도)</h4>
+  <form class="searchbar" method="GET" action="/member/tree">
+    <input type="text" name="root" value="${esc(root)}" placeholder="기준 회원ID (비우면 최상위)">
+    <select name="depth" class="sel-sm">
+      ${[2, 3, 4, 5, 6].map((d) => `<option value="${d}"${d === depth ? ' selected' : ''}>${d}단계</option>`).join('')}
+    </select>
+    <button type="submit" class="btn btn-blue btn-sm">조직도 보기</button>
+    <a href="/member/tree" class="btn btn-gray btn-sm">최상위</a>
+  </form>
+  <div class="tree-viewport">
+    ${treeHtml || '<p style="color:#999">등록된 회원이 없습니다.</p>'}
+  </div>`
 }
 
 // ===== helpers =====

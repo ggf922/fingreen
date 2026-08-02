@@ -103,14 +103,58 @@ app.get('/board', async (c) => {
 })
 
 // ---------- 회원관리 ----------
+function memberQuery(q: string, field: string) {
+  let sql = `SELECT m.*, COALESCE(m.center_name, c.center_name) AS center_name FROM members m LEFT JOIN centers c ON m.center_id=c.id`
+  const binds: any[] = []
+  if (q) {
+    const like = `%${q}%`
+    if (field === 'name') { sql += ' WHERE m.name LIKE ?'; binds.push(like) }
+    else if (field === 'member_id') { sql += ' WHERE m.member_id LIKE ?'; binds.push(like) }
+    else if (field === 'member_code') { sql += ' WHERE m.member_code LIKE ?'; binds.push(like) }
+    else if (field === 'center') { sql += ' WHERE m.center_name LIKE ?'; binds.push(like) }
+    else { sql += ' WHERE m.member_id LIKE ? OR m.name LIKE ? OR m.member_code LIKE ? OR m.center_name LIKE ?'; binds.push(like, like, like, like) }
+  }
+  sql += ' ORDER BY m.id DESC'
+  return { sql, binds }
+}
+
 app.get('/member', async (c) => {
   const q = c.req.query('q') || ''
-  let sql = `SELECT m.*, c.center_name FROM members m LEFT JOIN centers c ON m.center_id=c.id`
-  const binds: any[] = []
-  if (q) { sql += ' WHERE m.member_id LIKE ? OR m.name LIKE ?'; binds.push(`%${q}%`, `%${q}%`) }
-  sql += ' ORDER BY m.id DESC'
+  const field = c.req.query('field') || 'all'
+  const { sql, binds } = memberQuery(q, field)
   const { results } = await c.env.DB.prepare(sql).bind(...binds).all()
-  return page(c, 'member', '회원관리 - 회원목록', P.memberListBody(results, q))
+  return page(c, 'member', '회원관리 - 회원목록', P.memberListBody(results, q, field))
+})
+
+// 회원목록 엑셀(CSV) 다운로드
+app.get('/api/member/excel', async (c) => {
+  const q = c.req.query('q') || ''
+  const field = c.req.query('field') || 'all'
+  const { sql, binds } = memberQuery(q, field)
+  const { results } = await c.env.DB.prepare(sql).bind(...binds).all<any>()
+  const headers = ['No.', '날짜', '센터', '회원이름', '회원코드', '회원아이디', '매출', '건수', '인정', '발생수당', 'C-Point', '좌실적', '우실적', '추천인ID', '후원인ID']
+  const escCsv = (v: any) => {
+    const s = String(v ?? '')
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
+  }
+  const total = results.length
+  const lines = [headers.join(',')]
+  results.forEach((r: any, i: number) => {
+    lines.push([
+      total - i, r.sales_date || r.join_date || '', r.center_name || '', r.name || '',
+      r.member_code || '', r.member_id || '', r.sales_amount || 0, r.sales_count || 0,
+      Number(r.recognized) ? 'V' : '', r.commission || 0, r.c_point || 0,
+      r.left_perf || 0, r.right_perf || 0, r.recommender_id || '', r.sponsor_id || '',
+    ].map(escCsv).join(','))
+  })
+  const csv = '\uFEFF' + lines.join('\r\n')
+  const fname = `fingreen_members_${today()}.csv`
+  return new Response(csv, {
+    headers: {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${fname}"`,
+    },
+  })
 })
 
 app.get('/member/new', async (c) => {
@@ -119,9 +163,13 @@ app.get('/member/new', async (c) => {
 })
 
 app.get('/member/tree', async (c) => {
-  const { results } = await c.env.DB.prepare('SELECT member_id, name, sponsor_id, rank FROM members').all<any>()
-  const tree = buildTree(results)
-  return page(c, 'member', '회원관리 - 조직도', P.memberTreeBody(tree))
+  const rootQ = (c.req.query('root') || '').trim()
+  const depth = Math.min(Math.max(parseInt(c.req.query('depth') || '4', 10) || 4, 1), 6)
+  const { results } = await c.env.DB.prepare(
+    'SELECT member_id, name, member_code, sponsor_id, recommender_id, rank, sales_count, c_point FROM members'
+  ).all<any>()
+  const tree = buildTree(results, rootQ, depth)
+  return page(c, 'member', '회원관리 - 조직도', P.memberTreeBody(tree, rootQ, depth))
 })
 
 // ---------- 매출관리 ----------
@@ -410,27 +458,62 @@ async function loadRates(db: D1Database) {
   }
 }
 
-// 후원 조직도 트리 생성
-function buildTree(members: any[]): string {
+// 후원 조직도 2진트리 카드 그래픽 생성
+function buildTree(members: any[], rootId: string, maxDepth: number): string {
+  const esc = (s: any) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
   const byId: Record<string, any> = {}
   const children: Record<string, any[]> = {}
   members.forEach((m) => {
     byId[m.member_id] = m
-    const p = m.sponsor_id || '__root__'
-    ;(children[p] = children[p] || []).push(m)
+    const p = m.sponsor_id || ''
+    if (p && p !== m.member_id) (children[p] = children[p] || []).push(m)
   })
-  function render(parentId: string, depth: number): string {
-    const kids = children[parentId] || []
-    return kids.map((k) => {
-      const pad = depth * 24
-      const hasKids = (children[k.member_id] || []).length > 0
-      return `<div style="padding-left:${pad}px">
-        <i class="fas ${hasKids ? 'fa-folder-open' : 'fa-user'}" style="color:#5a9bcf;width:18px"></i>
-        <b>${k.member_id}</b> (${k.name}) <span class="badge badge-gray">${k.rank || '일반'}</span>
-      </div>${render(k.member_id, depth + 1)}`
-    }).join('')
+
+  // 루트 결정: 지정값 있으면 그것, 없으면 부모(sponsor)가 없거나 목록에 없는 최상위 회원 중 자식 많은 노드
+  let root: any = null
+  if (rootId && byId[rootId]) root = byId[rootId]
+  if (!root) {
+    const tops = members.filter((m) => !m.sponsor_id || !byId[m.sponsor_id] || m.sponsor_id === m.member_id)
+    tops.sort((a, b) => (children[b.member_id]?.length || 0) - (children[a.member_id]?.length || 0))
+    root = tops[0] || members[0]
   }
-  return render('__root__', 0)
+  if (!root) return ''
+
+  const card = (m: any) => {
+    if (!m) {
+      return `<div class="tree-card tree-empty"><div class="tc-name">빈 자리</div></div>`
+    }
+    const rank = m.rank || '일반회원'
+    return `<div class="tree-card">
+      <div class="tc-head"><span class="tc-name">${esc(m.name)}</span><span class="tc-rank">${esc(rank)}</span></div>
+      <div class="tc-id">@${esc(m.recommender_id || m.name)} · ${esc(m.member_code || m.member_id)}</div>
+      <div class="tc-meta">참여${Number(m.sales_count) || 0}/당첨0 · 경매${Number(m.c_point) || 0}P</div>
+    </div>`
+  }
+
+  // 재귀적으로 2진트리(좌/우) 렌더 — 각 노드의 자식 최대 2명을 좌/우로 배치
+  function node(m: any, depth: number): string {
+    const kids = (children[m.member_id] || []).slice(0, 2)
+    const showKids = kids.length > 0 && depth < maxDepth
+    let childrenHtml = ''
+    if (showKids) {
+      const cols = kids.length // 1 또는 2
+      const left = kids[0]
+      const right = kids[1]
+      childrenHtml = `
+        <div class="tree-connector tree-connector-${cols}"></div>
+        <div class="tree-branch tree-branch-${cols}">
+          <div class="tree-child">${node(left, depth + 1)}</div>
+          ${cols === 2 ? `<div class="tree-child">${node(right, depth + 1)}</div>` : ''}
+        </div>`
+    }
+    return `<div class="tree-node">
+      <div class="tree-card-wrap">${card(m)}</div>
+      ${childrenHtml}
+    </div>`
+  }
+
+  return `<div class="tree-root">${node(root, 0)}</div>`
 }
 
 export default app
