@@ -517,35 +517,48 @@ function treeCard(m: any, parentField: string): string {
   </div>`
 }
 
-// 2진트리 (좌/우 최대 2명) — 후원(sponsor) 조직도
+// 2진트리 카드 (좌/우 최대 2명) — 좌/우 라벨 배지가 붙은 컴팩트 카드
+function binCard(m: any, side: string): string {
+  const sideBadge = side ? `<span class="bt-side bt-side-${side === '좌' ? 'L' : 'R'}">${side}</span>` : ''
+  if (!m) {
+    return `<div class="bt-card bt-empty">${sideBadge}<span class="bt-name">빈 자리</span></div>`
+  }
+  const rank = m.rank || '일반'
+  return `<div class="bt-card">
+    ${sideBadge}
+    <span class="bt-name">${treeEsc(m.name)}</span>
+    <span class="bt-id">@${treeEsc(m.member_id)} · ${treeEsc(m.member_code || '-')}</span>
+    <span class="bt-rank">${treeEsc(rank)}</span>
+    <span class="bt-meta">매출${Number(m.sales_count) || 0}건 · ${Number(m.c_point) || 0}P</span>
+  </div>`
+}
+
+// 2진트리 (좌/우 최대 2명) — 후원(sponsor) 조직도. 세로 계보도(들여쓰기형)로 렌더링.
 function buildBinaryTree(members: any[], parentField: string, rootId: string, maxDepth: number): TreeResult {
   const { children, root } = indexTree(members, parentField, rootId)
   if (!root) return { html: '', shown: 0, total: members.length, rootName: '', rootId: '', maxDepth: 0 }
   let shown = 0
   let deepest = 0
-  function node(m: any, depth: number): string {
+  function node(m: any, depth: number, side: string): string {
     shown++
     if (depth > deepest) deepest = depth
     const kids = (children[m.member_id] || []).slice(0, 2)
     const showKids = kids.length > 0 && depth < maxDepth
     let childrenHtml = ''
     if (showKids) {
-      const cols = kids.length
       const left = kids[0]
       const right = kids[1]
-      childrenHtml = `
-        <div class="tree-connector tree-connector-${cols}"></div>
-        <div class="tree-branch tree-branch-${cols}">
-          <div class="tree-child">${node(left, depth + 1)}</div>
-          ${cols === 2 ? `<div class="tree-child">${node(right, depth + 1)}</div>` : ''}
-        </div>`
+      childrenHtml = `<div class="bt-children">
+        ${node(left, depth + 1, '좌')}
+        ${right ? node(right, depth + 1, '우') : ''}
+      </div>`
     }
-    return `<div class="tree-node">
-      <div class="tree-card-wrap">${treeCard(m, parentField)}</div>
+    return `<div class="bt-node">
+      <div class="bt-row">${binCard(m, side)}</div>
       ${childrenHtml}
     </div>`
   }
-  const html = `<div class="tree-root">${node(root, 0)}</div>`
+  const html = `<div class="bt-tree">${node(root, 0, '')}</div>`
   return { html, shown, total: members.length, rootName: root.name, rootId: root.member_id, maxDepth: deepest }
 }
 

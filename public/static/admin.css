@@ -171,6 +171,30 @@ table.data td.right, table.data th.right { text-align:right; }
 /* 자식이 1명일 때는 가로선 불필요 */
 .tree-branch-1 { padding-top:24px; }
 
+/* ===== 후원 2진트리: 세로 계보도(들여쓰기형) — 깊은 트리도 화면 안에서 표시 ===== */
+.bt-tree { font-size:13px; padding:4px 0; }
+.bt-node { position:relative; }
+.bt-row { display:flex; align-items:center; padding:3px 0; }
+.bt-children { margin-left:30px; border-left:2px solid #cdd7e8; padding-left:14px; position:relative; }
+/* 부모→자식 연결 가로선 */
+.bt-children > .bt-node > .bt-row::before {
+  content:""; position:absolute; left:-14px; width:12px; height:2px; background:#cdd7e8;
+}
+.bt-card {
+  display:inline-flex; align-items:center; gap:10px;
+  border:1px solid #d3ddec; border-radius:8px; background:#fff;
+  padding:7px 14px; box-shadow:0 1px 2px rgba(30,60,120,.06); white-space:nowrap;
+}
+.bt-card.bt-empty { border-style:dashed; opacity:.55; }
+.bt-side { font-size:11px; font-weight:800; color:#fff; border-radius:5px; padding:2px 7px; }
+.bt-side-L { background:#4a90d0; }
+.bt-side-R { background:#e08a3c; }
+.bt-name { font-weight:800; color:#2b3350; font-size:14px; }
+.bt-id { color:#7a86a5; font-size:12px; }
+.bt-rank { font-size:10px; font-weight:700; color:#fff; background:#8b96b3; border-radius:10px; padding:2px 9px; }
+.bt-meta { color:#a2aabd; font-size:11px; }
+.bt-card:hover { background:#eef4fc; border-color:#4a90d0; }
+
 /* ===== 조직도 탭 ===== */
 .tree-tabs { display:flex; gap:6px; border-bottom:2px solid #e2e6ea; }
 .tree-tab { padding:9px 18px; font-size:13px; font-weight:600; color:#777; text-decoration:none;
