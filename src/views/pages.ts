@@ -1,0 +1,430 @@
+// 각 페이지의 콘텐츠 본문(body) HTML을 생성하는 함수 모음
+// 데이터는 서버에서 조회하여 인자로 전달받음
+
+const num = (n: any) => Number(n || 0).toLocaleString('ko-KR')
+const esc = (s: any) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
+
+// ============ 대시보드 ============
+export function dashboardBody(stats: any): string {
+  return `
+  <div class="stat-grid">
+    <div class="stat-card"><div class="ic" style="background:#4a90d0"><i class="fas fa-users"></i></div>
+      <div class="info"><div class="num">${num(stats.members)}</div><div class="lbl">전체 회원수</div></div></div>
+    <div class="stat-card"><div class="ic" style="background:#5cb85c"><i class="fas fa-building"></i></div>
+      <div class="info"><div class="num">${num(stats.centers)}</div><div class="lbl">센터수</div></div></div>
+    <div class="stat-card"><div class="ic" style="background:#f0ad4e"><i class="fas fa-won-sign"></i></div>
+      <div class="info"><div class="num">${num(stats.salesTotal)}</div><div class="lbl">누적 매출(원)</div></div></div>
+    <div class="stat-card"><div class="ic" style="background:#d9534f"><i class="fas fa-hand-holding-dollar"></i></div>
+      <div class="info"><div class="num">${num(stats.commissionTotal)}</div><div class="lbl">누적 수당(원)</div></div></div>
+  </div>
+  <h3 style="margin:10px 0;color:#444;font-size:14px;"><i class="fas fa-bullhorn"></i> 최근 공지사항</h3>
+  <table class="data">
+    <thead><tr><th class="center" style="width:60px">No.</th><th>제목</th><th style="width:120px">작성일</th><th class="center" style="width:80px">조회</th></tr></thead>
+    <tbody>
+      ${(stats.notices || []).length ? stats.notices.map((b: any, i: number) => `
+        <tr><td class="center">${i + 1}</td><td>${esc(b.title)}</td><td>${esc(b.created_at?.slice(0, 10))}</td><td class="center">${b.views}</td></tr>
+      `).join('') : `<tr class="empty-row"><td colspan="4">등록된 공지가 없습니다.</td></tr>`}
+    </tbody>
+  </table>`
+}
+
+// ============ 수당관리 - 수당관리(정산) ============
+export function commissionSettleBody(settlements: any[]): string {
+  const items = [
+    { type: 'daily', label: '데일리정산', btn: '데일리 정산' },
+    { type: 'sponsor', label: '후원정산', btn: '후원 정산' },
+    { type: 'match', label: '추천매칭정산', btn: '추천매칭 정산' },
+    { type: 'rank', label: '직급정산', btn: '직급 정산' },
+    { type: 'center', label: '센터정산', btn: '영업소 정산' },
+  ]
+  const rows = settlements.length
+    ? settlements.map((s, i) => `
+      <tr><td class="center">${i + 1}</td><td>${esc(s.content)}</td><td class="center">${esc(s.closed_at)}</td></tr>`).join('')
+    : `<tr class="empty-row"><td colspan="3">정산 마감 내역이 없습니다.</td></tr>`
+
+  return `
+  <div style="max-width:600px">
+    ${items.map((it) => `
+      <div class="settle-item">
+        <div class="lbl">${it.label}</div>
+        <input type="date" id="date-${it.type}" value="${today()}">
+        <button class="btn btn-blue" onclick="runSettle('${it.type}','${it.label}')">${it.btn}</button>
+      </div>`).join('')}
+  </div>
+  <table class="data mt10">
+    <thead><tr><th class="center" style="width:60px">No.</th><th>마감 내용</th><th style="width:180px">마감시간</th></tr></thead>
+    <tbody id="settle-tbody">${rows}</tbody>
+  </table>
+  <script>
+    function runSettle(type,label){
+      var date=document.getElementById('date-'+type).value;
+      if(!date){alert('정산 일자를 선택하세요.');return;}
+      if(!confirm(date+' '+label+'을(를) 마감하시겠습니까?'))return;
+      axios.post('/api/commission/settle',{type:type,date:date})
+        .then(function(r){alert(r.data.message);location.reload();})
+        .catch(function(e){alert('정산 실패: '+(e.response&&e.response.data&&e.response.data.error||e.message));});
+    }
+  </script>`
+}
+
+// ============ 수당관리 - 수당내역 ============
+export function commissionHistoryBody(rows: any[], date: string): string {
+  const body = rows.length
+    ? rows.map((r, i) => `
+      <tr>
+        <td class="center">${i + 1}</td>
+        <td class="center">${esc(r.pay_date)}</td>
+        <td class="center">${esc(r.member_id)}</td>
+        <td class="center">${esc(r.member_name)}</td>
+        <td class="right">${num(r.sales_amount)}</td>
+        <td class="right">${num(r.daily)}</td>
+        <td class="right">${num(r.recommend)}</td>
+        <td class="right">${num(r.sponsor)}</td>
+        <td class="right">${num(r.match)}</td>
+        <td class="right">${num(r.rank_bonus)}</td>
+        <td class="right">${num(r.center)}</td>
+      </tr>`).join('')
+    : `<tr class="empty-row"><td colspan="11">조회된 수당 내역이 없습니다.</td></tr>`
+
+  return `
+  <form class="searchbar" method="GET" action="/commission/history">
+    <select name="mode"><option>Date</option></select>
+    <input type="date" name="date" value="${esc(date)}">
+    <button type="submit" class="btn btn-gray btn-sm">search</button>
+    <a href="/api/commission/history/excel?date=${esc(date)}" class="btn btn-green btn-sm"><i class="fas fa-file-excel"></i> EXCELL</a>
+  </form>
+  <table class="data">
+    <thead><tr>
+      <th class="center">No.</th><th class="center">지급일</th><th class="center">회원 ID</th><th class="center">회원 이름</th>
+      <th class="right">매출금액</th><th class="right">데일리</th><th class="right">추천</th><th class="right">후원</th>
+      <th class="right">추천매칭</th><th class="right">직급</th><th class="right">센터</th>
+    </tr></thead>
+    <tbody>${body}</tbody>
+  </table>`
+}
+
+// ============ 환경설정 - 센터관리 ============
+export function centerListBody(rows: any[], branches: string[], q: string, branch: string): string {
+  const body = rows.length
+    ? rows.map((r) => `
+      <tr>
+        <td class="center">${r.id}</td>
+        <td class="center">${esc(r.reg_date)}</td>
+        <td>${esc(r.center_name)}</td>
+        <td>${esc(r.manager)}</td>
+        <td>${esc(r.phone)}</td>
+        <td>${esc(r.center_login_id)}</td>
+        <td>${esc(r.referral_id)}</td>
+        <td class="center">
+          <button class="btn btn-red btn-sm" onclick="confirmDelete('/api/center/${r.id}/delete','${esc(r.center_name)} 센터를 삭제하시겠습니까?')">삭제</button>
+        </td>
+      </tr>`).join('')
+    : `<tr class="empty-row"><td colspan="8">등록된 센터가 없습니다.</td></tr>`
+
+  return `
+  <form class="searchbar" method="GET" action="/settings/center">
+    <select name="branch">
+      <option value="">지사명 ▼</option>
+      ${branches.map((b) => `<option value="${esc(b)}" ${b === branch ? 'selected' : ''}>${esc(b)}</option>`).join('')}
+    </select>
+    <input type="text" name="q" value="${esc(q)}" placeholder="센터명/담당자">
+    <button type="submit" class="btn btn-gray btn-sm">검색</button>
+    <button type="button" class="btn btn-gray btn-sm" onclick="document.getElementById('center-form').style.display='block'">센터등록</button>
+  </form>
+
+  <div id="center-form" style="display:none;background:#f7f9fb;border:1px solid #e2e6ea;padding:16px;margin-bottom:14px;border-radius:4px;">
+    <h4 style="margin-bottom:12px;color:#444">센터 등록</h4>
+    <form onsubmit="return submitCenter(event)">
+      <div class="form-row"><label>지사명</label><div class="field"><input type="text" name="branch_name" placeholder="예: 서울지사"></div></div>
+      <div class="form-row"><label>센터명 *</label><div class="field"><input type="text" name="center_name" required></div></div>
+      <div class="form-row"><label>담당자</label><div class="field"><input type="text" name="manager"></div></div>
+      <div class="form-row"><label>연락처</label><div class="field"><input type="tel" name="phone" placeholder="01000000000"></div></div>
+      <div class="form-row"><label>센터장아이디</label><div class="field"><input type="text" name="center_login_id"></div></div>
+      <div class="form-row"><label>소개장아이디</label><div class="field"><input type="text" name="referral_id"></div></div>
+      <div class="form-row"><label></label><div class="field">
+        <button type="submit" class="btn btn-blue">등록</button>
+        <button type="button" class="btn btn-gray" onclick="document.getElementById('center-form').style.display='none'">취소</button>
+      </div></div>
+    </form>
+  </div>
+
+  <table class="data">
+    <thead><tr>
+      <th class="center">번호</th><th class="center">등록일</th><th>센터명</th><th>담당자</th><th>연락처</th>
+      <th>센터장아이디</th><th>소개장아이디</th><th class="center">관리</th>
+    </tr></thead>
+    <tbody>${body}</tbody>
+  </table>
+  <script>
+    function submitCenter(e){
+      e.preventDefault();
+      var f=e.target, d={};
+      new FormData(f).forEach(function(v,k){d[k]=v;});
+      axios.post('/api/center',d).then(function(){alert('센터가 등록되었습니다.');location.reload();})
+        .catch(function(err){alert('등록 실패: '+(err.response&&err.response.data&&err.response.data.error||err.message));});
+      return false;
+    }
+  </script>`
+}
+
+// ============ 회원관리 - 목록 ============
+export function memberListBody(rows: any[], q: string): string {
+  const body = rows.length
+    ? rows.map((r, i) => `
+      <tr>
+        <td class="center">${i + 1}</td>
+        <td class="center">${esc(r.member_id)}</td>
+        <td>${esc(r.name)}</td>
+        <td>${esc(r.phone)}</td>
+        <td class="center">${esc(r.rank)}</td>
+        <td class="center">${esc(r.sponsor_id) || '-'}</td>
+        <td class="center">${esc(r.recommender_id) || '-'}</td>
+        <td>${esc(r.center_name) || '-'}</td>
+        <td class="center">${esc(r.join_date)}</td>
+        <td class="center">${statusBadge(r.status)}</td>
+      </tr>`).join('')
+    : `<tr class="empty-row"><td colspan="10">등록된 회원이 없습니다.</td></tr>`
+  return `
+  <form class="searchbar" method="GET" action="/member">
+    <input type="text" name="q" value="${esc(q)}" placeholder="회원ID/이름">
+    <button type="submit" class="btn btn-gray btn-sm">검색</button>
+    <a href="/member/new" class="btn btn-blue btn-sm">회원등록</a>
+  </form>
+  <table class="data">
+    <thead><tr>
+      <th class="center">No.</th><th class="center">회원ID</th><th>이름</th><th>연락처</th><th class="center">직급</th>
+      <th class="center">후원인</th><th class="center">추천인</th><th>소속센터</th><th class="center">가입일</th><th class="center">상태</th>
+    </tr></thead>
+    <tbody>${body}</tbody>
+  </table>`
+}
+
+// 회원등록 폼
+export function memberFormBody(centers: any[]): string {
+  return `
+  <form onsubmit="return submitMember(event)" style="max-width:640px">
+    <div class="form-row"><label>회원ID *</label><div class="field"><input type="text" name="member_id" required></div></div>
+    <div class="form-row"><label>이름 *</label><div class="field"><input type="text" name="name" required></div></div>
+    <div class="form-row"><label>연락처</label><div class="field"><input type="tel" name="phone"></div></div>
+    <div class="form-row"><label>이메일</label><div class="field"><input type="email" name="email"></div></div>
+    <div class="form-row"><label>직급</label><div class="field">
+      <select name="rank"><option>일반</option><option>실버</option><option>골드</option><option>다이아</option><option>센터장</option></select></div></div>
+    <div class="form-row"><label>후원인ID</label><div class="field"><input type="text" name="sponsor_id"></div></div>
+    <div class="form-row"><label>추천인ID</label><div class="field"><input type="text" name="recommender_id"></div></div>
+    <div class="form-row"><label>소속센터</label><div class="field">
+      <select name="center_id"><option value="">-선택-</option>
+      ${centers.map((c) => `<option value="${c.id}">${esc(c.center_name)}</option>`).join('')}</select></div></div>
+    <div class="form-row"><label>은행명</label><div class="field"><input type="text" name="bank_name"></div></div>
+    <div class="form-row"><label>계좌번호</label><div class="field"><input type="text" name="bank_account"></div></div>
+    <div class="form-row"><label>예금주</label><div class="field"><input type="text" name="bank_holder"></div></div>
+    <div class="form-row"><label></label><div class="field">
+      <button type="submit" class="btn btn-blue">등록</button>
+      <a href="/member" class="btn btn-gray">목록</a>
+    </div></div>
+  </form>
+  <script>
+    function submitMember(e){e.preventDefault();var d={};new FormData(e.target).forEach(function(v,k){d[k]=v;});
+      axios.post('/api/member',d).then(function(){alert('회원이 등록되었습니다.');location.href='/member';})
+        .catch(function(err){alert('등록 실패: '+(err.response&&err.response.data&&err.response.data.error||err.message));});return false;}
+  </script>`
+}
+
+// ============ 매출관리 ============
+export function salesListBody(rows: any[], q: string): string {
+  const body = rows.length
+    ? rows.map((r, i) => `
+      <tr><td class="center">${i + 1}</td><td class="center">${esc(r.sale_date)}</td><td class="center">${esc(r.member_id)}</td>
+      <td>${esc(r.member_name)}</td><td>${esc(r.product)}</td><td class="right">${num(r.amount)}</td></tr>`).join('')
+    : `<tr class="empty-row"><td colspan="6">매출 내역이 없습니다.</td></tr>`
+  return `
+  <form class="searchbar" method="GET" action="/sales">
+    <input type="text" name="q" value="${esc(q)}" placeholder="회원ID/이름">
+    <button type="submit" class="btn btn-gray btn-sm">검색</button>
+    <a href="/sales/new" class="btn btn-blue btn-sm">매출등록</a>
+  </form>
+  <table class="data"><thead><tr><th class="center">No.</th><th class="center">매출일</th><th class="center">회원ID</th><th>회원이름</th><th>상품명</th><th class="right">매출금액</th></tr></thead>
+  <tbody>${body}</tbody></table>`
+}
+
+export function salesFormBody(): string {
+  return `
+  <form onsubmit="return submitSales(event)" style="max-width:520px">
+    <div class="form-row"><label>회원ID *</label><div class="field"><input type="text" name="member_id" required></div></div>
+    <div class="form-row"><label>회원이름</label><div class="field"><input type="text" name="member_name"></div></div>
+    <div class="form-row"><label>상품명</label><div class="field"><input type="text" name="product"></div></div>
+    <div class="form-row"><label>매출금액 *</label><div class="field"><input type="number" name="amount" required></div></div>
+    <div class="form-row"><label>매출일</label><div class="field"><input type="date" name="sale_date" value="${today()}"></div></div>
+    <div class="form-row"><label></label><div class="field"><button type="submit" class="btn btn-blue">등록</button><a href="/sales" class="btn btn-gray">목록</a></div></div>
+  </form>
+  <script>function submitSales(e){e.preventDefault();var d={};new FormData(e.target).forEach(function(v,k){d[k]=v;});
+    axios.post('/api/sales',d).then(function(){alert('매출이 등록되었습니다.');location.href='/sales';})
+    .catch(function(err){alert('등록 실패: '+(err.response&&err.response.data&&err.response.data.error||err.message));});return false;}</script>`
+}
+
+// ============ 입출금관리 ============
+export function transactionListBody(rows: any[], type: string): string {
+  const isDeposit = type === 'deposit'
+  const body = rows.length
+    ? rows.map((r, i) => `
+      <tr><td class="center">${i + 1}</td><td class="center">${esc(r.tx_date)}</td><td class="center">${esc(r.member_id)}</td>
+      <td>${esc(r.member_name)}</td><td class="center">${isDeposit ? '입금' : '출금'}</td><td class="right">${num(r.amount)}</td>
+      <td class="center">${statusBadge(r.status)}</td><td>${esc(r.memo)}</td>
+      <td class="center">${r.status === 'pending' ? `
+        <button class="btn btn-green btn-sm" onclick="txAction(${r.id},'approve')">승인</button>
+        <button class="btn btn-red btn-sm" onclick="txAction(${r.id},'reject')">반려</button>` : '-'}</td></tr>`).join('')
+    : `<tr class="empty-row"><td colspan="9">${isDeposit ? '입금' : '출금'} 내역이 없습니다.</td></tr>`
+  return `
+  <div class="searchbar">
+    <a href="/transaction?type=deposit" class="btn ${isDeposit ? 'btn-blue' : 'btn-gray'} btn-sm">입금내역</a>
+    <a href="/transaction?type=withdraw" class="btn ${!isDeposit ? 'btn-blue' : 'btn-gray'} btn-sm">출금신청</a>
+  </div>
+  <table class="data"><thead><tr><th class="center">No.</th><th class="center">일자</th><th class="center">회원ID</th><th>회원이름</th>
+  <th class="center">구분</th><th class="right">금액</th><th class="center">상태</th><th>메모</th><th class="center">처리</th></tr></thead>
+  <tbody>${body}</tbody></table>
+  <script>function txAction(id,act){if(!confirm(act==='approve'?'승인하시겠습니까?':'반려하시겠습니까?'))return;
+    axios.post('/api/transaction/'+id+'/'+act).then(function(){location.reload();})
+    .catch(function(e){alert('처리 실패');});}</script>`
+}
+
+// ============ 이머니관리 ============
+export function emoneyListBody(rows: any[]): string {
+  const typeLabel: any = { charge: '충전', use: '사용', payout: '수당지급' }
+  const body = rows.length
+    ? rows.map((r, i) => `
+      <tr><td class="center">${i + 1}</td><td class="center">${esc(r.em_date)}</td><td class="center">${esc(r.member_id)}</td>
+      <td>${esc(r.member_name)}</td><td class="center">${typeLabel[r.type] || r.type}</td><td class="right">${num(r.amount)}</td>
+      <td class="right">${num(r.balance)}</td><td>${esc(r.memo)}</td></tr>`).join('')
+    : `<tr class="empty-row"><td colspan="8">이머니 내역이 없습니다.</td></tr>`
+  return `
+  <div class="searchbar"><a href="/emoney/new" class="btn btn-blue btn-sm">이머니 충전</a></div>
+  <table class="data"><thead><tr><th class="center">No.</th><th class="center">일자</th><th class="center">회원ID</th><th>회원이름</th>
+  <th class="center">구분</th><th class="right">금액</th><th class="right">잔액</th><th>메모</th></tr></thead>
+  <tbody>${body}</tbody></table>`
+}
+
+export function emoneyFormBody(): string {
+  return `
+  <form onsubmit="return submitEmoney(event)" style="max-width:520px">
+    <div class="form-row"><label>회원ID *</label><div class="field"><input type="text" name="member_id" required></div></div>
+    <div class="form-row"><label>회원이름</label><div class="field"><input type="text" name="member_name"></div></div>
+    <div class="form-row"><label>구분</label><div class="field"><select name="type"><option value="charge">충전</option><option value="use">사용</option></select></div></div>
+    <div class="form-row"><label>금액 *</label><div class="field"><input type="number" name="amount" required></div></div>
+    <div class="form-row"><label>메모</label><div class="field"><input type="text" name="memo"></div></div>
+    <div class="form-row"><label></label><div class="field"><button type="submit" class="btn btn-blue">처리</button><a href="/emoney" class="btn btn-gray">목록</a></div></div>
+  </form>
+  <script>function submitEmoney(e){e.preventDefault();var d={};new FormData(e.target).forEach(function(v,k){d[k]=v;});
+    axios.post('/api/emoney',d).then(function(){alert('처리되었습니다.');location.href='/emoney';})
+    .catch(function(err){alert('실패: '+(err.response&&err.response.data&&err.response.data.error||err.message));});return false;}</script>`
+}
+
+// ============ 게시판관리 ============
+export function boardListBody(rows: any[], category: string): string {
+  const catLabel: any = { notice: '공지사항', faq: 'FAQ', qna: 'Q&A' }
+  const body = rows.length
+    ? rows.map((r, i) => `
+      <tr><td class="center">${i + 1}</td><td>${esc(r.title)}</td><td class="center">${esc(r.writer)}</td>
+      <td class="center">${esc(r.created_at?.slice(0, 10))}</td><td class="center">${r.views}</td>
+      <td class="center"><button class="btn btn-red btn-sm" onclick="confirmDelete('/api/board/${r.id}/delete','삭제하시겠습니까?')">삭제</button></td></tr>`).join('')
+    : `<tr class="empty-row"><td colspan="6">게시글이 없습니다.</td></tr>`
+  return `
+  <div class="searchbar">
+    <a href="/board?category=notice" class="btn ${category === 'notice' ? 'btn-blue' : 'btn-gray'} btn-sm">공지사항</a>
+    <a href="/board?category=faq" class="btn ${category === 'faq' ? 'btn-blue' : 'btn-gray'} btn-sm">FAQ</a>
+    <a href="/board?category=qna" class="btn ${category === 'qna' ? 'btn-blue' : 'btn-gray'} btn-sm">Q&A</a>
+    <button type="button" class="btn btn-blue btn-sm" style="margin-left:auto" onclick="document.getElementById('board-form').style.display='block'">글쓰기</button>
+  </div>
+  <div id="board-form" style="display:none;background:#f7f9fb;border:1px solid #e2e6ea;padding:16px;margin-bottom:14px;border-radius:4px;">
+    <form onsubmit="return submitBoard(event)">
+      <input type="hidden" name="category" value="${esc(category)}">
+      <div class="form-row"><label>제목 *</label><div class="field"><input type="text" name="title" required style="width:400px"></div></div>
+      <div class="form-row" style="align-items:flex-start"><label>내용</label><div class="field" style="flex:1"><textarea name="content"></textarea></div></div>
+      <div class="form-row"><label></label><div class="field"><button type="submit" class="btn btn-blue">등록</button>
+        <button type="button" class="btn btn-gray" onclick="document.getElementById('board-form').style.display='none'">취소</button></div></div>
+    </form>
+  </div>
+  <table class="data"><thead><tr><th class="center" style="width:60px">No.</th><th>제목</th><th class="center" style="width:100px">작성자</th>
+  <th class="center" style="width:110px">작성일</th><th class="center" style="width:70px">조회</th><th class="center" style="width:70px">관리</th></tr></thead>
+  <tbody>${body}</tbody></table>
+  <script>function submitBoard(e){e.preventDefault();var d={};new FormData(e.target).forEach(function(v,k){d[k]=v;});
+    axios.post('/api/board',d).then(function(){alert('등록되었습니다.');location.reload();})
+    .catch(function(err){alert('실패');});return false;}</script>`
+}
+
+// ============ 환경설정 - ID관리 ============
+export function adminIdListBody(rows: any[]): string {
+  const body = rows.map((r, i) => `
+    <tr><td class="center">${i + 1}</td><td class="center">${esc(r.username)}</td><td>${esc(r.name)}</td>
+    <td class="center">${esc(r.role)}</td><td class="center">${statusBadge(r.status)}</td><td class="center">${esc(r.created_at?.slice(0, 10))}</td>
+    <td class="center">${r.username !== 'admin' ? `<button class="btn btn-red btn-sm" onclick="confirmDelete('/api/admin-id/${r.id}/delete','삭제하시겠습니까?')">삭제</button>` : '<span style="color:#aaa">최고관리자</span>'}</td></tr>`).join('')
+  return `
+  <div class="searchbar"><a href="/settings/id/new" class="btn btn-blue btn-sm">ID등록</a></div>
+  <table class="data"><thead><tr><th class="center">No.</th><th class="center">아이디</th><th>이름</th><th class="center">권한</th>
+  <th class="center">상태</th><th class="center">등록일</th><th class="center">관리</th></tr></thead><tbody>${body}</tbody></table>`
+}
+
+export function adminIdFormBody(): string {
+  return `
+  <form onsubmit="return submitAdminId(event)" style="max-width:520px">
+    <div class="form-row"><label>아이디 *</label><div class="field"><input type="text" name="username" required></div></div>
+    <div class="form-row"><label>비밀번호 *</label><div class="field"><input type="password" name="password" required></div></div>
+    <div class="form-row"><label>이름</label><div class="field"><input type="text" name="name"></div></div>
+    <div class="form-row"><label>권한</label><div class="field"><select name="role"><option value="admin">관리자</option><option value="center">센터</option></select></div></div>
+    <div class="form-row"><label></label><div class="field"><button type="submit" class="btn btn-blue">등록</button><a href="/settings/id" class="btn btn-gray">목록</a></div></div>
+  </form>
+  <script>function submitAdminId(e){e.preventDefault();var d={};new FormData(e.target).forEach(function(v,k){d[k]=v;});
+    axios.post('/api/admin-id',d).then(function(){alert('ID가 등록되었습니다.');location.href='/settings/id';})
+    .catch(function(err){alert('실패: '+(err.response&&err.response.data&&err.response.data.error||err.message));});return false;}</script>`
+}
+
+// ============ 환경설정 - 환경설정 ============
+export function configBody(settings: Record<string, string>): string {
+  const field = (key: string, label: string, unit = '') => `
+    <div class="form-row"><label style="width:150px">${label}</label><div class="field">
+      <input type="text" name="${key}" value="${esc(settings[key] || '')}"> ${unit}</div></div>`
+  return `
+  <form onsubmit="return submitConfig(event)" style="max-width:600px">
+    <h4 style="margin-bottom:14px;color:#444">회사 정보</h4>
+    ${field('company_name', '회사명(국문)')}
+    ${field('company_name_en', '회사명(영문)')}
+    <h4 style="margin:20px 0 14px;color:#444">수당 요율 (%)</h4>
+    ${field('daily_rate', '데일리 요율', '%')}
+    ${field('recommend_rate', '추천 요율', '%')}
+    ${field('sponsor_rate', '후원 요율', '%')}
+    ${field('match_rate', '추천매칭 요율', '%')}
+    ${field('rank_rate', '직급 요율', '%')}
+    ${field('center_rate', '센터 요율', '%')}
+    <h4 style="margin:20px 0 14px;color:#444">출금 설정</h4>
+    ${field('min_withdraw', '최소 출금액', '원')}
+    ${field('withdraw_fee_rate', '출금 수수료', '%')}
+    <div class="form-row"><label style="width:150px"></label><div class="field"><button type="submit" class="btn btn-blue">저장</button></div></div>
+  </form>
+  <script>function submitConfig(e){e.preventDefault();var d={};new FormData(e.target).forEach(function(v,k){d[k]=v;});
+    axios.post('/api/config',d).then(function(){alert('저장되었습니다.');})
+    .catch(function(err){alert('저장 실패');});return false;}</script>`
+}
+
+// ============ 회원 조직도 (계보) ============
+export function memberTreeBody(treeHtml: string): string {
+  return `
+  <h4 style="margin-bottom:14px;color:#444"><i class="fas fa-sitemap"></i> 후원 조직도 (계보도)</h4>
+  <div style="line-height:1.9;font-size:13px">${treeHtml || '<p style="color:#999">등록된 회원이 없습니다.</p>'}</div>`
+}
+
+// ===== helpers =====
+function statusBadge(status: string): string {
+  const map: any = {
+    active: '<span class="badge badge-green">정상</span>',
+    approved: '<span class="badge badge-green">승인</span>',
+    pending: '<span class="badge badge-orange">대기</span>',
+    rejected: '<span class="badge badge-red">반려</span>',
+    dormant: '<span class="badge badge-gray">휴면</span>',
+    withdrawn: '<span class="badge badge-red">탈퇴</span>',
+  }
+  return map[status] || `<span class="badge badge-gray">${esc(status)}</span>`
+}
+
+function today(): string {
+  const d = new Date()
+  const kst = new Date(d.getTime() + 9 * 3600 * 1000)
+  return kst.toISOString().slice(0, 10)
+}
