@@ -481,6 +481,9 @@ function indexTree(members: any[], parentField: string, rootId: string) {
     const p = m[parentField] || ''
     if (p && p !== m.member_id) (children[p] = children[p] || []).push(m)
   })
+  // 자식을 회원코드(가입순) 오름차순 정렬 → 회원목록/조직도 순서 일관성
+  const codeNum = (m: any) => parseInt(String(m.member_code || '0').replace(/\D/g, ''), 10) || 0
+  Object.keys(children).forEach((k) => children[k].sort((a, b) => codeNum(a) - codeNum(b)))
   let root: any = null
   if (rootId && byId[rootId]) root = byId[rootId]
   if (!root) {
@@ -491,15 +494,14 @@ function indexTree(members: any[], parentField: string, rootId: string) {
   return { byId, children, root }
 }
 
-// 회원 카드 (parentField에 따라 @표시할 상위 필드 결정)
+// 회원 카드 — @본인 회원아이디 · 회원코드 (회원목록과 일치)
 function treeCard(m: any, parentField: string): string {
   if (!m) return `<div class="tree-card tree-empty"><div class="tc-name">빈 자리</div></div>`
   const rank = m.rank || '일반회원'
-  const upline = m[parentField] || m.recommender_id || m.name
   return `<div class="tree-card">
     <div class="tc-head"><span class="tc-name">${treeEsc(m.name)}</span><span class="tc-rank">${treeEsc(rank)}</span></div>
-    <div class="tc-id">@${treeEsc(upline)} · ${treeEsc(m.member_code || m.member_id)}</div>
-    <div class="tc-meta">참여${Number(m.sales_count) || 0}/당첨0 · 경매${Number(m.c_point) || 0}P</div>
+    <div class="tc-id">@${treeEsc(m.member_id)} · ${treeEsc(m.member_code || '-')}</div>
+    <div class="tc-meta">매출${Number(m.sales_count) || 0}건 · C-Point ${Number(m.c_point) || 0}P</div>
   </div>`
 }
 
