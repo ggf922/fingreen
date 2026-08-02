@@ -418,18 +418,45 @@ export function configBody(settings: Record<string, string>): string {
     .catch(function(err){alert('저장 실패');});return false;}</script>`
 }
 
-// ============ 회원 조직도 (계보) - 2진트리 카드 그래픽 ============
-export function memberTreeBody(treeHtml: string, root: string = '', depth: number = 4): string {
+// ============ 조직도 공통 탭 + 검색폼 ============
+function treeTabs(active: 'recommend' | 'sponsor'): string {
+  const tab = (href: string, key: string, label: string, icon: string) =>
+    `<a href="${href}" class="tree-tab${active === key ? ' active' : ''}"><i class="fas ${icon}"></i> ${label}</a>`
+  return `<div class="tree-tabs">
+    ${tab('/member/tree', 'recommend', '추천 조직도 (일반 트리)', 'fa-users')}
+    ${tab('/member/tree/sponsor', 'sponsor', '후원 조직도 (이진 트리)', 'fa-sitemap')}
+  </div>`
+}
+
+function treeSearchForm(action: string, root: string, depth: number): string {
   return `
-  <h4 style="margin-bottom:14px;color:#444"><i class="fas fa-sitemap"></i> 후원 조직도 (2진트리 계보도)</h4>
-  <form class="searchbar" method="GET" action="/member/tree">
+  <form class="searchbar" method="GET" action="${action}">
     <input type="text" name="root" value="${esc(root)}" placeholder="기준 회원ID (비우면 최상위)">
     <select name="depth" class="sel-sm">
       ${[2, 3, 4, 5, 6].map((d) => `<option value="${d}"${d === depth ? ' selected' : ''}>${d}단계</option>`).join('')}
     </select>
     <button type="submit" class="btn btn-blue btn-sm">조직도 보기</button>
-    <a href="/member/tree" class="btn btn-gray btn-sm">최상위</a>
-  </form>
+    <a href="${action}" class="btn btn-gray btn-sm">최상위</a>
+  </form>`
+}
+
+// ============ 추천 조직도 (recommender_id 기준, 일반 트리) ============
+export function memberRecommendTreeBody(treeHtml: string, root: string = '', depth: number = 4): string {
+  return `
+  ${treeTabs('recommend')}
+  <h4 style="margin:14px 0;color:#444"><i class="fas fa-users"></i> 추천 조직도 (직접추천 · 일반 트리)</h4>
+  ${treeSearchForm('/member/tree', root, depth)}
+  <div class="tree-viewport">
+    ${treeHtml || '<p style="color:#999">등록된 회원이 없습니다.</p>'}
+  </div>`
+}
+
+// ============ 후원 조직도 (sponsor_id 기준, 2진트리 카드 그래픽) ============
+export function memberSponsorTreeBody(treeHtml: string, root: string = '', depth: number = 4): string {
+  return `
+  ${treeTabs('sponsor')}
+  <h4 style="margin:14px 0;color:#444"><i class="fas fa-sitemap"></i> 후원 조직도 (후원추천 · 2진트리 계보도)</h4>
+  ${treeSearchForm('/member/tree/sponsor', root, depth)}
   <div class="tree-viewport">
     ${treeHtml || '<p style="color:#999">등록된 회원이 없습니다.</p>'}
   </div>`

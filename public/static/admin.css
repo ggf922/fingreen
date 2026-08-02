@@ -170,3 +170,24 @@ table.data td.right, table.data th.right { text-align:right; }
 }
 /* 자식이 1명일 때는 가로선 불필요 */
 .tree-branch-1 { padding-top:24px; }
+
+/* ===== 조직도 탭 ===== */
+.tree-tabs { display:flex; gap:6px; border-bottom:2px solid #e2e6ea; }
+.tree-tab { padding:9px 18px; font-size:13px; font-weight:600; color:#777; text-decoration:none;
+  border:1px solid #e2e6ea; border-bottom:none; border-radius:8px 8px 0 0; background:#f5f7fa; margin-bottom:-2px; }
+.tree-tab:hover { color:#4a90d0; }
+.tree-tab.active { color:#2b3350; background:#fff; border-bottom:2px solid #fff; }
+
+/* ===== 추천 조직도: 일반 트리 (들여쓰기 리스트형) ===== */
+.gt-root { font-size:13px; }
+.gt-node { position:relative; }
+.gt-children { margin-left:26px; border-left:1px dashed #c4ccdb; padding-left:4px; }
+.gt-row { display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:6px; }
+.gt-row:hover { background:#eef3fb; }
+.gt-line { display:inline-block; width:12px; height:1px; background:#c4ccdb; }
+.gt-children > .gt-node > .gt-row > .gt-line { width:16px; }
+.gt-ic { color:#5a9bcf; width:16px; text-align:center; }
+.gt-name { font-weight:700; color:#2b3350; }
+.gt-id { color:#8b96b3; font-size:12px; }
+.gt-rank { font-size:11px; font-weight:700; color:#fff; background:#8b96b3; border-radius:10px; padding:2px 9px; }
+.gt-count { font-size:11px; font-weight:700; color:#4a90d0; background:#e3eefb; border-radius:10px; padding:2px 8px; }

@@ -18,7 +18,8 @@ export const MENUS: Menu[] = [
     children: [
       { label: '회원목록', href: '/member' },
       { label: '회원등록', href: '/member/new' },
-      { label: '조직도(계보)', href: '/member/tree' },
+      { label: '추천 조직도', href: '/member/tree' },
+      { label: '후원 조직도(이진)', href: '/member/tree/sponsor' },
     ],
   },
   {

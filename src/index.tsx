@@ -162,14 +162,26 @@ app.get('/member/new', async (c) => {
   return page(c, 'member', '회원관리 - 회원등록', P.memberFormBody(results))
 })
 
+// 후원 조직도 (sponsor_id 기준, 2진트리)
+app.get('/member/tree/sponsor', async (c) => {
+  const rootQ = (c.req.query('root') || '').trim()
+  const depth = Math.min(Math.max(parseInt(c.req.query('depth') || '4', 10) || 4, 1), 6)
+  const { results } = await c.env.DB.prepare(
+    'SELECT member_id, name, member_code, sponsor_id, recommender_id, rank, sales_count, c_point FROM members'
+  ).all<any>()
+  const tree = buildBinaryTree(results, 'sponsor_id', rootQ, depth)
+  return page(c, 'member', '회원관리 - 후원 조직도(이진트리)', P.memberSponsorTreeBody(tree, rootQ, depth))
+})
+
+// 추천 조직도 (recommender_id 기준, 일반 트리)
 app.get('/member/tree', async (c) => {
   const rootQ = (c.req.query('root') || '').trim()
   const depth = Math.min(Math.max(parseInt(c.req.query('depth') || '4', 10) || 4, 1), 6)
   const { results } = await c.env.DB.prepare(
     'SELECT member_id, name, member_code, sponsor_id, recommender_id, rank, sales_count, c_point FROM members'
   ).all<any>()
-  const tree = buildTree(results, rootQ, depth)
-  return page(c, 'member', '회원관리 - 조직도', P.memberTreeBody(tree, rootQ, depth))
+  const tree = buildGeneralTree(results, 'recommender_id', rootQ, depth)
+  return page(c, 'member', '회원관리 - 추천 조직도', P.memberRecommendTreeBody(tree, rootQ, depth))
 })
 
 // ---------- 매출관리 ----------
@@ -458,46 +470,49 @@ async function loadRates(db: D1Database) {
   }
 }
 
-// 후원 조직도 2진트리 카드 그래픽 생성
-function buildTree(members: any[], rootId: string, maxDepth: number): string {
-  const esc = (s: any) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
+const treeEsc = (s: any) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
+
+// 부모 필드(parentField)로 자식 인덱스 + 루트 결정 공통 로직
+function indexTree(members: any[], parentField: string, rootId: string) {
   const byId: Record<string, any> = {}
   const children: Record<string, any[]> = {}
   members.forEach((m) => {
     byId[m.member_id] = m
-    const p = m.sponsor_id || ''
+    const p = m[parentField] || ''
     if (p && p !== m.member_id) (children[p] = children[p] || []).push(m)
   })
-
-  // 루트 결정: 지정값 있으면 그것, 없으면 부모(sponsor)가 없거나 목록에 없는 최상위 회원 중 자식 많은 노드
   let root: any = null
   if (rootId && byId[rootId]) root = byId[rootId]
   if (!root) {
-    const tops = members.filter((m) => !m.sponsor_id || !byId[m.sponsor_id] || m.sponsor_id === m.member_id)
+    const tops = members.filter((m) => !m[parentField] || !byId[m[parentField]] || m[parentField] === m.member_id)
     tops.sort((a, b) => (children[b.member_id]?.length || 0) - (children[a.member_id]?.length || 0))
     root = tops[0] || members[0]
   }
+  return { byId, children, root }
+}
+
+// 회원 카드 (parentField에 따라 @표시할 상위 필드 결정)
+function treeCard(m: any, parentField: string): string {
+  if (!m) return `<div class="tree-card tree-empty"><div class="tc-name">빈 자리</div></div>`
+  const rank = m.rank || '일반회원'
+  const upline = m[parentField] || m.recommender_id || m.name
+  return `<div class="tree-card">
+    <div class="tc-head"><span class="tc-name">${treeEsc(m.name)}</span><span class="tc-rank">${treeEsc(rank)}</span></div>
+    <div class="tc-id">@${treeEsc(upline)} · ${treeEsc(m.member_code || m.member_id)}</div>
+    <div class="tc-meta">참여${Number(m.sales_count) || 0}/당첨0 · 경매${Number(m.c_point) || 0}P</div>
+  </div>`
+}
+
+// 2진트리 (좌/우 최대 2명) — 후원(sponsor) 조직도
+function buildBinaryTree(members: any[], parentField: string, rootId: string, maxDepth: number): string {
+  const { children, root } = indexTree(members, parentField, rootId)
   if (!root) return ''
-
-  const card = (m: any) => {
-    if (!m) {
-      return `<div class="tree-card tree-empty"><div class="tc-name">빈 자리</div></div>`
-    }
-    const rank = m.rank || '일반회원'
-    return `<div class="tree-card">
-      <div class="tc-head"><span class="tc-name">${esc(m.name)}</span><span class="tc-rank">${esc(rank)}</span></div>
-      <div class="tc-id">@${esc(m.recommender_id || m.name)} · ${esc(m.member_code || m.member_id)}</div>
-      <div class="tc-meta">참여${Number(m.sales_count) || 0}/당첨0 · 경매${Number(m.c_point) || 0}P</div>
-    </div>`
-  }
-
-  // 재귀적으로 2진트리(좌/우) 렌더 — 각 노드의 자식 최대 2명을 좌/우로 배치
   function node(m: any, depth: number): string {
     const kids = (children[m.member_id] || []).slice(0, 2)
     const showKids = kids.length > 0 && depth < maxDepth
     let childrenHtml = ''
     if (showKids) {
-      const cols = kids.length // 1 또는 2
+      const cols = kids.length
       const left = kids[0]
       const right = kids[1]
       childrenHtml = `
@@ -508,12 +523,40 @@ function buildTree(members: any[], rootId: string, maxDepth: number): string {
         </div>`
     }
     return `<div class="tree-node">
-      <div class="tree-card-wrap">${card(m)}</div>
+      <div class="tree-card-wrap">${treeCard(m, parentField)}</div>
       ${childrenHtml}
     </div>`
   }
-
   return `<div class="tree-root">${node(root, 0)}</div>`
+}
+
+// 일반 트리 (자식 수 제한 없음) — 추천(recommender) 조직도
+function buildGeneralTree(members: any[], parentField: string, rootId: string, maxDepth: number): string {
+  const { children, root } = indexTree(members, parentField, rootId)
+  if (!root) return ''
+  function node(m: any, depth: number): string {
+    const kids = children[m.member_id] || []
+    const showKids = kids.length > 0 && depth < maxDepth
+    const badge = kids.length ? `<span class="gt-count">${kids.length}</span>` : ''
+    let childrenHtml = ''
+    if (showKids) {
+      childrenHtml = `<div class="gt-children">
+        ${kids.map((k) => node(k, depth + 1)).join('')}
+      </div>`
+    }
+    return `<div class="gt-node">
+      <div class="gt-row">
+        <span class="gt-line"></span>
+        <i class="fas ${showKids ? 'fa-folder-open' : (kids.length ? 'fa-folder' : 'fa-user')} gt-ic"></i>
+        <span class="gt-name">${treeEsc(m.name)}</span>
+        <span class="gt-id">${treeEsc(m.member_id)}</span>
+        <span class="gt-rank">${treeEsc(m.rank || '일반')}</span>
+        ${badge}
+      </div>
+      ${childrenHtml}
+    </div>`
+  }
+  return `<div class="gt-root">${node(root, 0)}</div>`
 }
 
 export default app
