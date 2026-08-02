@@ -429,36 +429,51 @@ function treeTabs(active: 'recommend' | 'sponsor'): string {
 }
 
 function treeSearchForm(action: string, root: string, depth: number): string {
+  const opts = [5, 10, 15, 20, 25, 30]
   return `
   <form class="searchbar" method="GET" action="${action}">
     <input type="text" name="root" value="${esc(root)}" placeholder="기준 회원ID (비우면 최상위)">
     <select name="depth" class="sel-sm">
-      ${[2, 3, 4, 5, 6].map((d) => `<option value="${d}"${d === depth ? ' selected' : ''}>${d}단계</option>`).join('')}
+      ${opts.map((d) => `<option value="${d}"${d === depth ? ' selected' : ''}>${d >= 30 ? '전체 단계' : d + '단계'}</option>`).join('')}
     </select>
     <button type="submit" class="btn btn-blue btn-sm">조직도 보기</button>
-    <a href="${action}" class="btn btn-gray btn-sm">최상위</a>
+    <a href="${action}" class="btn btn-gray btn-sm">전체 최상위</a>
   </form>`
 }
 
+// 트리 요약 배너 — 회원목록과의 데이터 일치 여부를 수치로 표시
+interface TreeInfo { html: string; shown: number; total: number; rootName: string; rootId: string; maxDepth: number }
+function treeSummary(t: TreeInfo): string {
+  const full = t.shown >= t.total
+  return `<div class="tree-summary">
+    <span class="ts-item"><i class="fas fa-user-check"></i> 표시 회원 <b>${t.shown}</b> / 전체 <b>${t.total}</b>명</span>
+    <span class="ts-item"><i class="fas fa-layer-group"></i> 최대 깊이 <b>${t.maxDepth}</b>단계</span>
+    <span class="ts-item"><i class="fas fa-crown"></i> 최상위 <b>${esc(t.rootName)}</b> (@${esc(t.rootId)})</span>
+    <span class="ts-badge ${full ? 'ts-ok' : 'ts-warn'}">${full ? '회원목록 전원 일치' : '일부 표시(깊이 제한) — 전체 단계로 확대하세요'}</span>
+  </div>`
+}
+
 // ============ 추천 조직도 (recommender_id 기준, 일반 트리) ============
-export function memberRecommendTreeBody(treeHtml: string, root: string = '', depth: number = 4): string {
+export function memberRecommendTreeBody(tree: TreeInfo, root: string = '', depth: number = 30): string {
   return `
   ${treeTabs('recommend')}
   <h4 style="margin:14px 0;color:#444"><i class="fas fa-users"></i> 추천 조직도 (직접추천 · 일반 트리)</h4>
   ${treeSearchForm('/member/tree', root, depth)}
+  ${tree.shown ? treeSummary(tree) : ''}
   <div class="tree-viewport">
-    ${treeHtml || '<p style="color:#999">등록된 회원이 없습니다.</p>'}
+    ${tree.html || '<p style="color:#999">등록된 회원이 없습니다.</p>'}
   </div>`
 }
 
 // ============ 후원 조직도 (sponsor_id 기준, 2진트리 카드 그래픽) ============
-export function memberSponsorTreeBody(treeHtml: string, root: string = '', depth: number = 4): string {
+export function memberSponsorTreeBody(tree: TreeInfo, root: string = '', depth: number = 30): string {
   return `
   ${treeTabs('sponsor')}
   <h4 style="margin:14px 0;color:#444"><i class="fas fa-sitemap"></i> 후원 조직도 (후원추천 · 2진트리 계보도)</h4>
   ${treeSearchForm('/member/tree/sponsor', root, depth)}
+  ${tree.shown ? treeSummary(tree) : ''}
   <div class="tree-viewport">
-    ${treeHtml || '<p style="color:#999">등록된 회원이 없습니다.</p>'}
+    ${tree.html || '<p style="color:#999">등록된 회원이 없습니다.</p>'}
   </div>`
 }
 

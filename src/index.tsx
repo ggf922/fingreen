@@ -162,10 +162,10 @@ app.get('/member/new', async (c) => {
   return page(c, 'member', '회원관리 - 회원등록', P.memberFormBody(results))
 })
 
-// 후원 조직도 (sponsor_id 기준, 2진트리)
+// 후원 조직도 (sponsor_id 기준, 2진트리) — 기본 전체(depth=30) 표시
 app.get('/member/tree/sponsor', async (c) => {
   const rootQ = (c.req.query('root') || '').trim()
-  const depth = Math.min(Math.max(parseInt(c.req.query('depth') || '4', 10) || 4, 1), 6)
+  const depth = Math.min(Math.max(parseInt(c.req.query('depth') || '30', 10) || 30, 1), 30)
   const { results } = await c.env.DB.prepare(
     'SELECT member_id, name, member_code, sponsor_id, recommender_id, rank, sales_count, c_point FROM members'
   ).all<any>()
@@ -173,10 +173,10 @@ app.get('/member/tree/sponsor', async (c) => {
   return page(c, 'member', '회원관리 - 후원 조직도(이진트리)', P.memberSponsorTreeBody(tree, rootQ, depth))
 })
 
-// 추천 조직도 (recommender_id 기준, 일반 트리)
+// 추천 조직도 (recommender_id 기준, 일반 트리) — 기본 전체(depth=30) 표시
 app.get('/member/tree', async (c) => {
   const rootQ = (c.req.query('root') || '').trim()
-  const depth = Math.min(Math.max(parseInt(c.req.query('depth') || '4', 10) || 4, 1), 6)
+  const depth = Math.min(Math.max(parseInt(c.req.query('depth') || '30', 10) || 30, 1), 30)
   const { results } = await c.env.DB.prepare(
     'SELECT member_id, name, member_code, sponsor_id, recommender_id, rank, sales_count, c_point FROM members'
   ).all<any>()
@@ -473,6 +473,15 @@ async function loadRates(db: D1Database) {
 const treeEsc = (s: any) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 
 // 부모 필드(parentField)로 자식 인덱스 + 루트 결정 공통 로직
+interface TreeResult {
+  html: string
+  shown: number
+  total: number
+  rootName: string
+  rootId: string
+  maxDepth: number
+}
+
 function indexTree(members: any[], parentField: string, rootId: string) {
   const byId: Record<string, any> = {}
   const children: Record<string, any[]> = {}
@@ -506,10 +515,14 @@ function treeCard(m: any, parentField: string): string {
 }
 
 // 2진트리 (좌/우 최대 2명) — 후원(sponsor) 조직도
-function buildBinaryTree(members: any[], parentField: string, rootId: string, maxDepth: number): string {
+function buildBinaryTree(members: any[], parentField: string, rootId: string, maxDepth: number): TreeResult {
   const { children, root } = indexTree(members, parentField, rootId)
-  if (!root) return ''
+  if (!root) return { html: '', shown: 0, total: members.length, rootName: '', rootId: '', maxDepth: 0 }
+  let shown = 0
+  let deepest = 0
   function node(m: any, depth: number): string {
+    shown++
+    if (depth > deepest) deepest = depth
     const kids = (children[m.member_id] || []).slice(0, 2)
     const showKids = kids.length > 0 && depth < maxDepth
     let childrenHtml = ''
@@ -529,14 +542,19 @@ function buildBinaryTree(members: any[], parentField: string, rootId: string, ma
       ${childrenHtml}
     </div>`
   }
-  return `<div class="tree-root">${node(root, 0)}</div>`
+  const html = `<div class="tree-root">${node(root, 0)}</div>`
+  return { html, shown, total: members.length, rootName: root.name, rootId: root.member_id, maxDepth: deepest }
 }
 
 // 일반 트리 (자식 수 제한 없음) — 추천(recommender) 조직도
-function buildGeneralTree(members: any[], parentField: string, rootId: string, maxDepth: number): string {
+function buildGeneralTree(members: any[], parentField: string, rootId: string, maxDepth: number): TreeResult {
   const { children, root } = indexTree(members, parentField, rootId)
-  if (!root) return ''
+  if (!root) return { html: '', shown: 0, total: members.length, rootName: '', rootId: '', maxDepth: 0 }
+  let shown = 0
+  let deepest = 0
   function node(m: any, depth: number): string {
+    shown++
+    if (depth > deepest) deepest = depth
     const kids = children[m.member_id] || []
     const showKids = kids.length > 0 && depth < maxDepth
     const badge = kids.length ? `<span class="gt-count">${kids.length}</span>` : ''
@@ -558,7 +576,8 @@ function buildGeneralTree(members: any[], parentField: string, rootId: string, m
       ${childrenHtml}
     </div>`
   }
-  return `<div class="gt-root">${node(root, 0)}</div>`
+  const html = `<div class="gt-root">${node(root, 0)}</div>`
+  return { html, shown, total: members.length, rootName: root.name, rootId: root.member_id, maxDepth: deepest }
 }
 
 export default app
