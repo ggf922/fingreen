@@ -86,9 +86,10 @@ pm2 start ecosystem.config.cjs
 ```
 
 ## 배포
-- **플랫폼**: Cloudflare Pages (무료 티어로 충분)
-- **DB**: Cloudflare D1 (무료 5GB)
-- **상태**: 로컬 검증 완료, Cloudflare 배포 대기
+- **플랫폼**: Cloudflare Workers (Genspark 호스팅) + Cloudflare D1
+- **프로덕션 URL**: https://1c6b31a0-4f70-4903-aadc-9ea95761b54e.vip.gensparksite.com
+- **DB**: Cloudflare D1 (`1c6b31a0-4f70-4903-aadc-9ea95761b54e-db`, 무료 5GB)
+- **상태**: ✅ 배포 완료 (스키마 11개 테이블 + 시드 데이터 반영)
 - **최종 업데이트**: 2026-08-02
 
 ## 무료 운영 안내
