@@ -186,7 +186,9 @@ table.data td.right, table.data th.right { text-align:right; }
 .tree-summary b { color:#1f6fc9; font-size:14px; }
 .ts-badge { margin-left:auto; font-size:12px; font-weight:700; padding:4px 12px; border-radius:14px; }
 .ts-badge.ts-ok { color:#186a3b; background:#d4efdf; }
-.ts-badge.ts-warn { color:#9a6b00; background:#fdf0d5; }
+.ts-badge.ts-warn { color:#a93226; background:#fADBD8; }
+.ts-badge.ts-link { text-decoration:none; cursor:pointer; }
+.ts-badge.ts-link:hover { background:#f5b7b1; }
 
 /* ===== 추천 조직도: 일반 트리 (들여쓰기 리스트형) ===== */
 .gt-root { font-size:13px; }

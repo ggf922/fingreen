@@ -162,10 +162,12 @@ app.get('/member/new', async (c) => {
   return page(c, 'member', '회원관리 - 회원등록', P.memberFormBody(results))
 })
 
-// 후원 조직도 (sponsor_id 기준, 2진트리) — 기본 전체(depth=30) 표시
+// 후원 조직도 (sponsor_id 기준, 2진트리) — 기본 전체(depth=999) 표시
 app.get('/member/tree/sponsor', async (c) => {
   const rootQ = (c.req.query('root') || '').trim()
-  const depth = Math.min(Math.max(parseInt(c.req.query('depth') || '30', 10) || 30, 1), 30)
+  // depth 미지정/비정상이면 전체(999). 명시적으로 준 값만 반영.
+  const raw = c.req.query('depth')
+  const depth = raw ? Math.min(Math.max(parseInt(raw, 10) || 999, 1), 999) : 999
   const { results } = await c.env.DB.prepare(
     'SELECT member_id, name, member_code, sponsor_id, recommender_id, rank, sales_count, c_point FROM members'
   ).all<any>()
@@ -173,10 +175,11 @@ app.get('/member/tree/sponsor', async (c) => {
   return page(c, 'member', '회원관리 - 후원 조직도(이진트리)', P.memberSponsorTreeBody(tree, rootQ, depth))
 })
 
-// 추천 조직도 (recommender_id 기준, 일반 트리) — 기본 전체(depth=30) 표시
+// 추천 조직도 (recommender_id 기준, 일반 트리) — 기본 전체(depth=999) 표시
 app.get('/member/tree', async (c) => {
   const rootQ = (c.req.query('root') || '').trim()
-  const depth = Math.min(Math.max(parseInt(c.req.query('depth') || '30', 10) || 30, 1), 30)
+  const raw = c.req.query('depth')
+  const depth = raw ? Math.min(Math.max(parseInt(raw, 10) || 999, 1), 999) : 999
   const { results } = await c.env.DB.prepare(
     'SELECT member_id, name, member_code, sponsor_id, recommender_id, rank, sales_count, c_point FROM members'
   ).all<any>()
