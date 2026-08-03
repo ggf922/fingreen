@@ -391,6 +391,29 @@ export function adminIdFormBody(): string {
     .catch(function(err){alert('실패: '+(err.response&&err.response.data&&err.response.data.error||err.message));});return false;}</script>`
 }
 
+// ============ 환경설정 - 비밀번호 변경 ============
+export function passwordBody(username: string): string {
+  return `
+  <div class="pw-wrap">
+    <div class="pw-head"><i class="fas fa-key"></i> 로그인 비밀번호를 변경합니다.</div>
+    <div class="pw-user"><i class="fas fa-user"></i> 계정: <b>${esc(username)}</b></div>
+    <form onsubmit="return submitPassword(event)" class="pw-form">
+      <div class="form-row"><label>현재 비밀번호 *</label><div class="field"><input type="password" name="current" required autocomplete="current-password"></div></div>
+      <div class="form-row"><label>새 비밀번호 *</label><div class="field"><input type="password" name="next" required minlength="4" autocomplete="new-password"><span class="pw-hint">4자 이상 입력하세요.</span></div></div>
+      <div class="form-row"><label>새 비밀번호 확인 *</label><div class="field"><input type="password" name="confirm" required minlength="4" autocomplete="new-password"></div></div>
+      <div class="form-row"><label></label><div class="field"><button type="submit" class="btn btn-blue">비밀번호 변경</button></div></div>
+    </form>
+  </div>
+  <script>function submitPassword(e){e.preventDefault();
+    var f=e.target, d={};new FormData(f).forEach(function(v,k){d[k]=v;});
+    if(d.next!==d.confirm){alert('새 비밀번호와 확인이 일치하지 않습니다.');return false;}
+    if(d.next===d.current){alert('현재 비밀번호와 다른 비밀번호를 입력하세요.');return false;}
+    axios.post('/api/password',{current:d.current,next:d.next}).then(function(){
+      alert('비밀번호가 변경되었습니다. 다시 로그인해 주세요.');location.href='/logout';})
+    .catch(function(err){alert('실패: '+(err.response&&err.response.data&&err.response.data.error||err.message));});
+    return false;}</script>`
+}
+
 // ============ 환경설정 - 환경설정 ============
 export function configBody(settings: Record<string, string>): string {
   const field = (key: string, label: string, unit = '') => `

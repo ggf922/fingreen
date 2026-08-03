@@ -217,6 +217,12 @@ app.get('/settings/id', async (c) => {
 })
 app.get('/settings/id/new', (c) => page(c, 'settings', '환경설정 - ID등록', P.adminIdFormBody()))
 
+// 비밀번호 변경 (로그인한 본인 계정)
+app.get('/settings/password', (c) => {
+  const user = c.get('user')
+  return page(c, 'settings', '환경설정 - 비밀번호 변경', P.passwordBody(user?.username || ''))
+})
+
 app.get('/settings/config', async (c) => {
   const { results } = await c.env.DB.prepare('SELECT key, value FROM settings').all<any>()
   const settings: Record<string, string> = {}
@@ -357,6 +363,26 @@ app.post('/api/admin-id', async (c) => {
   ).bind(b.username, hash, b.name || '', b.role || 'admin').run()
   return c.json({ ok: true })
 })
+// 비밀번호 변경 — 로그인한 본인 계정의 현재 비밀번호 확인 후 변경
+app.post('/api/password', async (c) => {
+  const user = c.get('user')
+  if (!user) return c.json({ error: '로그인이 필요합니다.' }, 401)
+  const b = await c.req.json<any>()
+  const current = String(b.current || '')
+  const next = String(b.next || '')
+  if (!current || !next) return c.json({ error: '현재 비밀번호와 새 비밀번호를 입력하세요.' }, 400)
+  if (next.length < 4) return c.json({ error: '새 비밀번호는 4자 이상이어야 합니다.' }, 400)
+  if (next === current) return c.json({ error: '현재 비밀번호와 다른 비밀번호를 입력하세요.' }, 400)
+  const row = await c.env.DB.prepare('SELECT id, password FROM admins WHERE username=?')
+    .bind(user.username).first<any>()
+  if (!row) return c.json({ error: '계정을 찾을 수 없습니다.' }, 404)
+  const curHash = await sha256(current)
+  if (curHash !== row.password) return c.json({ error: '현재 비밀번호가 올바르지 않습니다.' }, 400)
+  const nextHash = await sha256(next)
+  await c.env.DB.prepare('UPDATE admins SET password=? WHERE id=?').bind(nextHash, row.id).run()
+  return c.json({ ok: true })
+})
+
 app.post('/api/admin-id/:id/delete', async (c) => {
   const row = await c.env.DB.prepare('SELECT username FROM admins WHERE id=?').bind(c.req.param('id')).first<any>()
   if (row?.username === 'admin') return c.json({ error: '최고관리자는 삭제할 수 없습니다.' }, 400)

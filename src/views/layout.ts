@@ -48,6 +48,7 @@ export const MENUS: Menu[] = [
     children: [
       { label: 'ID관리', href: '/settings/id' },
       { label: 'ID등록', href: '/settings/id/new' },
+      { label: '비밀번호 변경', href: '/settings/password' },
       { label: '환경설정', href: '/settings/config' },
       { label: '센터관리', href: '/settings/center' },
     ],
@@ -115,7 +116,8 @@ export function adminLayout(opts: LayoutOpts): string {
         <div class="avatar"><i class="fas fa-user-circle"></i></div>
         <div class="sb-name">${user.name || user.username}</div>
         <div class="sb-actions">
-          <a href="/settings/id" title="설정"><i class="fas fa-user"></i></a>
+          <a href="/settings/id" title="ID관리"><i class="fas fa-user"></i></a>
+          <a href="/settings/password" title="비밀번호 변경"><i class="fas fa-key"></i></a>
           <a href="/settings/config" title="환경설정"><i class="fas fa-gear"></i></a>
           <a href="/logout" title="로그아웃"><i class="fas fa-right-from-bracket"></i></a>
         </div>
