@@ -237,15 +237,26 @@ table.data td.right, table.data th.right { text-align:right; }
   width:var(--bc-line-w); height:var(--bc-gap-v); background:var(--bc-line);
 }
 .bc-children > .bc-child { position:relative; display:flex; flex-direction:column; align-items:center; }
-/* 각 자식 위로 올라가는 세로선 */
+/* 각 자식 위로 올라가는 세로선 (마스크보다 위에 그려 항상 보이게) */
 .bc-children > .bc-child::before {
   content:""; position:absolute; top:calc(var(--bc-gap-v) * -1); left:50%; transform:translateX(-50%);
-  width:var(--bc-line-w); height:var(--bc-gap-v); background:var(--bc-line);
+  width:var(--bc-line-w); height:var(--bc-gap-v); background:var(--bc-line); z-index:2;
 }
-/* 자식 2명: 두 자식을 잇는 가로 브릿지 (첫째 중앙 ~ 둘째 중앙) */
+/* 자식 2명 이상: 가로 브릿지. 컨테이너 전체에 선을 긋고,
+   양끝 자식의 바깥쪽 절반은 배경색으로 덮어 '첫 자식 중앙 ~ 막내 자식 중앙'만 남긴다. */
 .bc-children.double::before {
-  content:""; position:absolute; top:0; left:25%; right:25%;
+  content:""; position:absolute; top:0; left:0; right:0;
   height:var(--bc-line-w); background:var(--bc-line); border-radius:2px;
+}
+/* 첫 자식의 왼쪽 절반 브릿지 가리기 */
+.bc-children.double > .bc-child:first-child::after {
+  content:""; position:absolute; top:calc(var(--bc-gap-v) * -1); left:0; width:50%;
+  height:var(--bc-line-w); background:#fbfcfe; z-index:1;
+}
+/* 막내 자식의 오른쪽 절반 브릿지 가리기 */
+.bc-children.double > .bc-child:last-child::after {
+  content:""; position:absolute; top:calc(var(--bc-gap-v) * -1); right:0; width:50%;
+  height:var(--bc-line-w); background:#fbfcfe; z-index:1;
 }
 /* 자식 1명: 가로 브릿지 없음, 세로선만 중앙 */
 .bc-children.single { padding-top:calc(var(--bc-gap-v) * 2); }

@@ -168,7 +168,7 @@ app.get('/member/tree/sponsor', async (c) => {
   const { results } = await c.env.DB.prepare(
     'SELECT member_id, name, member_code, sponsor_id, recommender_id, rank, sales_count, c_point FROM members'
   ).all<any>()
-  const tree = buildBinaryCardTree(results, 'sponsor_id', rootQ)
+  const tree = buildBinaryCardTree(results, 'sponsor_id', rootQ, true)
   return page(c, 'member', '회원관리 - 후원 조직도(이진트리)', P.memberSponsorTreeBody(tree, rootQ))
 })
 
@@ -178,7 +178,7 @@ app.get('/member/tree', async (c) => {
   const { results } = await c.env.DB.prepare(
     'SELECT member_id, name, member_code, sponsor_id, recommender_id, rank, sales_count, c_point FROM members'
   ).all<any>()
-  const tree = buildBinaryCardTree(results, 'recommender_id', rootQ)
+  const tree = buildBinaryCardTree(results, 'recommender_id', rootQ, false)
   return page(c, 'member', '회원관리 - 추천 조직도', P.memberRecommendTreeBody(tree, rootQ))
 })
 
@@ -552,27 +552,30 @@ function bigCard(m: any, side: string, isRoot: boolean): string {
   </div>`
 }
 
-// 좌/우 비교형 이진트리 — 전체(전 회원)를 한 캔버스에 렌더. 스크롤/터치로 전체 탐색.
-// 커넥터: 부모 아래 세로선 → (자식 2명이면) 가로 브릿지 → 각 자식 위 세로선.
-function buildBinaryCardTree(members: any[], parentField: string, rootId: string): TreeResult {
+// 조직도 카드 트리 — 전체(전 회원)를 한 캔버스에 렌더. 스크롤/터치로 전체 탐색.
+// binary=true 이면 좌/우 최대 2명(후원 조직도), false 이면 자식 전원 나란히(추천 조직도).
+// 커넥터: 부모 아래 세로선 → (자식 2명 이상이면) 가로 브릿지 → 각 자식 위 세로선.
+function buildBinaryCardTree(members: any[], parentField: string, rootId: string, binary: boolean = true): TreeResult {
   const { children, root } = indexTree(members, parentField, rootId)
   if (!root) return { html: '', shown: 0, total: members.length, rootName: '', rootId: '', maxDepth: 0 }
   let shown = 0
   let deepest = 0
+  // side: '좌'/'우'/'' — 이진(후원)에서만 배지. isRoot 인 루트는 배지 없음.
   function node(m: any, depth: number, side: string): string {
     shown++
     if (depth > deepest) deepest = depth
-    const kids = (children[m.member_id] || []).slice(0, 2)
+    const all = children[m.member_id] || []
+    const kids = binary ? all.slice(0, 2) : all
     const card = bigCard(m, side, depth === 0)
     let childrenHtml = ''
     if (kids.length > 0) {
-      const left = kids[0]
-      const right = kids[1]
-      // 자식이 1명이면 single, 2명이면 double 클래스 → CSS 커넥터 분기
-      const branchCls = kids.length === 2 ? 'bc-children double' : 'bc-children single'
+      // 자식 1명이면 single(가로 브릿지 없음), 2명 이상이면 double(가로 브릿지)
+      const branchCls = kids.length >= 2 ? 'bc-children double' : 'bc-children single'
       childrenHtml = `<div class="${branchCls}">
-          <div class="bc-child">${node(left, depth + 1, '좌')}</div>
-          ${right ? `<div class="bc-child">${node(right, depth + 1, '우')}</div>` : ''}
+          ${kids.map((k, i) => {
+            const cs = binary ? (i === 0 ? '좌' : '우') : ''
+            return `<div class="bc-child">${node(k, depth + 1, cs)}</div>`
+          }).join('')}
         </div>`
     }
     return `<div class="bc-node">

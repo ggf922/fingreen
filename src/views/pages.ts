@@ -423,7 +423,7 @@ function treeTabs(active: 'recommend' | 'sponsor'): string {
   const tab = (href: string, key: string, label: string, icon: string) =>
     `<a href="${href}" class="tree-tab${active === key ? ' active' : ''}"><i class="fas ${icon}"></i> ${label}</a>`
   return `<div class="tree-tabs">
-    ${tab('/member/tree', 'recommend', '추천 조직도 (일반 트리)', 'fa-users')}
+    ${tab('/member/tree', 'recommend', '추천 조직도 (전체 트리)', 'fa-users')}
     ${tab('/member/tree/sponsor', 'sponsor', '후원 조직도 (이진 트리)', 'fa-sitemap')}
   </div>`
 }
@@ -456,6 +456,10 @@ const panScript = `<script>
 (function(){
   var vp = document.getElementById('tree-viewport');
   if(!vp) return;
+  // 트리는 수평 중앙 정렬이라 루트가 캔버스 가운데 위치 → 로드 시 가로 중앙으로 스크롤해 루트가 보이게
+  function centerRoot(){ vp.scrollLeft = Math.max(0, (vp.scrollWidth - vp.clientWidth) / 2); }
+  centerRoot();
+  window.addEventListener('load', centerRoot);
   var down=false, sx=0, sy=0, sl=0, st=0, moved=false;
   vp.addEventListener('mousedown', function(e){
     if(e.target.closest('a')) return;
@@ -478,7 +482,7 @@ const panScript = `<script>
 export function memberRecommendTreeBody(tree: TreeInfo, root: string = ''): string {
   return `
   ${treeTabs('recommend')}
-  <h4 style="margin:14px 0;color:#444"><i class="fas fa-users"></i> 추천 조직도 (직접추천 · 좌/우 이진트리)</h4>
+  <h4 style="margin:14px 0;color:#444"><i class="fas fa-users"></i> 추천 조직도 (직접추천 · 전체 조직도)</h4>
   ${treeSearchForm('/member/tree', root)}
   ${tree.shown ? treeSummary(tree, '/member/tree', root) : ''}
   <div class="tree-viewport" id="tree-viewport">
