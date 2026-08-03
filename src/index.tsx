@@ -529,8 +529,8 @@ function binCard(m: any, side: string): string {
 }
 
 // ===== 좌/우 비교형 이진트리 카드 (부모 위 · 좌/우 자식 아래 나란히 · 정통 조직도 커넥터) =====
-// 등급에 따라 VIP/일반 스타일.
-function bigCard(m: any, side: string, isRoot: boolean): string {
+// 등급에 따라 VIP/일반 스타일. kidCount>0 이면 접기/펼치기 토글 버튼을 붙인다.
+function bigCard(m: any, side: string, isRoot: boolean, kidCount: number, collapsed: boolean): string {
   if (!m) {
     return `<div class="bc-card bc-empty">
       ${side ? `<span class="bc-pos bc-pos-${side === '좌' ? 'L' : 'R'}">${side}</span>` : ''}
@@ -544,17 +544,26 @@ function bigCard(m: any, side: string, isRoot: boolean): string {
   // 배지 라벨: '일반'만 있으면 원본 이미지처럼 '일반회원'으로 표기
   const rankLabel = rankRaw === '일반' ? '일반회원' : rankRaw
   const posBadge = side ? `<span class="bc-pos bc-pos-${side === '좌' ? 'L' : 'R'}">${side}</span>` : ''
+  // 접기/펼치기 토글: 자식이 있는 노드만. data-toggle 로 JS가 처리.
+  const toggle = kidCount > 0
+    ? `<button type="button" class="bc-toggle${collapsed ? ' is-collapsed' : ''}" data-toggle aria-label="펼치기/접기"><span class="bc-toggle-ic">${collapsed ? '+' : '\u2212'}</span><span class="bc-toggle-cnt">${kidCount}</span></button>`
+    : ''
   return `<div class="bc-card ${cls}${isRoot ? ' bc-root' : ''}">
     ${posBadge}
     <div class="bc-name-row">${dot}<span class="bc-name">${treeEsc(m.name)}</span><span class="bc-rank ${isVip ? 'bc-rank-vip' : ''}">${treeEsc(rankLabel)}</span></div>
     <div class="bc-id">@${treeEsc(m.member_id)} · ${treeEsc(m.member_code || '-')}</div>
     <div class="bc-meta">매출 ${Number(m.sales_count) || 0}건 · ${Number(m.c_point) || 0}P</div>
+    ${toggle}
   </div>`
 }
 
-// 조직도 카드 트리 — 전체(전 회원)를 한 캔버스에 렌더. 스크롤/터치로 전체 탐색.
+// 조직도 카드 트리 — 전체(전 회원)를 한 캔버스에 렌더. 스크롤/터치/줌으로 전체 탐색.
 // binary=true 이면 좌/우 최대 2명(후원 조직도), false 이면 자식 전원 나란히(추천 조직도).
 // 커넥터: 부모 아래 세로선 → (자식 2명 이상이면) 가로 브릿지 → 각 자식 위 세로선.
+// 옵션 B(접기/펼치기): 서버는 전 회원(동적 등록 포함)을 모두 렌더하되,
+// depth >= INITIAL_OPEN 인 노드는 collapsed 로 표시해 초기엔 상위 몇 단계만 펼친다.
+// 클라이언트 JS가 토글로 하위를 열고 닫으므로 새로 등록된 회원도 항상 포함된다.
+const INITIAL_OPEN_DEPTH = 2 // 처음에 펼쳐 보여줄 깊이(0=루트만). 이 깊이의 자식들은 접힌 상태.
 function buildBinaryCardTree(members: any[], parentField: string, rootId: string, binary: boolean = true): TreeResult {
   const { children, root } = indexTree(members, parentField, rootId)
   if (!root) return { html: '', shown: 0, total: members.length, rootName: '', rootId: '', maxDepth: 0 }
@@ -566,7 +575,9 @@ function buildBinaryCardTree(members: any[], parentField: string, rootId: string
     if (depth > deepest) deepest = depth
     const all = children[m.member_id] || []
     const kids = binary ? all.slice(0, 2) : all
-    const card = bigCard(m, side, depth === 0)
+    // 이 노드의 자식 묶음을 초기 접을지 여부: depth >= INITIAL_OPEN_DEPTH 이고 자식이 있으면 접음
+    const collapsed = kids.length > 0 && depth >= INITIAL_OPEN_DEPTH
+    const card = bigCard(m, side, depth === 0, kids.length, collapsed)
     let childrenHtml = ''
     if (kids.length > 0) {
       // 자식 1명이면 single(가로 브릿지 없음), 2명 이상이면 double(가로 브릿지)
@@ -578,7 +589,9 @@ function buildBinaryCardTree(members: any[], parentField: string, rootId: string
           }).join('')}
         </div>`
     }
-    return `<div class="bc-node">
+    // 자식이 있고 접힌 상태면 bc-node 에 is-collapsed 클래스 → CSS 로 자식 숨김
+    const nodeCls = 'bc-node' + (collapsed ? ' is-collapsed' : '') + (kids.length > 0 ? ' has-kids' : '')
+    return `<div class="${nodeCls}">
       <div class="bc-card-wrap">${card}</div>
       ${childrenHtml}
     </div>`

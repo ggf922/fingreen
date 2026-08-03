@@ -446,23 +446,145 @@ function treeSummary(t: TreeInfo, action: string, root: string): string {
     <span class="ts-item"><i class="fas fa-user-check"></i> 표시 회원 <b>${t.shown}</b> / 전체 <b>${t.total}</b>명</span>
     <span class="ts-item"><i class="fas fa-layer-group"></i> 최대 깊이 <b>${t.maxDepth}</b>단계</span>
     <span class="ts-item"><i class="fas fa-crown"></i> 최상위 회원 <b>${esc(t.rootName)}</b> (@${esc(t.rootId)})</span>
-    <span class="ts-badge ts-info"><i class="fas fa-arrows-alt"></i> 마우스 드래그·스크롤 또는 터치로 조직도 전체를 이동해서 볼 수 있습니다</span>
+    <span class="ts-badge ts-info"><i class="fas fa-hand-pointer"></i> 카드의 <b>[+]</b> 버튼으로 하위 조직을 펼치고, 휠·+/− 버튼으로 확대/축소하세요</span>
     ${isSubtree ? `<a href="${action}" class="ts-badge ts-ok ts-link"><i class="fas fa-home"></i> 최상위 전체 보기</a>` : ''}
   </div>`
 }
 
-// 드래그(팬) 스크롤 스크립트 — 뷰포트를 마우스로 잡고 끌어서 이동
+// 확대/축소 · 접기·펼치기 · 미니맵 컨트롤 바 (뷰포트 위에 겹쳐 표시)
+function treeControls(): string {
+  return `<div class="tree-controls" id="tree-controls">
+    <div class="tc-group">
+      <button type="button" class="tc-btn" data-zoom="out" title="축소"><i class="fas fa-minus"></i></button>
+      <span class="tc-zoom" id="tc-zoom">100%</span>
+      <button type="button" class="tc-btn" data-zoom="in" title="확대"><i class="fas fa-plus"></i></button>
+      <button type="button" class="tc-btn" data-zoom="fit" title="전체 맞춤"><i class="fas fa-expand"></i></button>
+      <button type="button" class="tc-btn" data-zoom="reset" title="100%"><i class="fas fa-arrows-to-dot"></i></button>
+    </div>
+    <div class="tc-group">
+      <button type="button" class="tc-btn tc-txt" data-tree="expand" title="모두 펼치기"><i class="fas fa-plus-square"></i> 모두 펼치기</button>
+      <button type="button" class="tc-btn tc-txt" data-tree="collapse" title="상위만 보기"><i class="fas fa-minus-square"></i> 접기</button>
+    </div>
+  </div>`
+}
+
+// 미니맵 오버레이 (우측 하단) — 전체 조직도 축소 + 현재 보이는 영역 표시 + 클릭 이동
+function treeMinimap(): string {
+  return `<div class="tree-minimap" id="tree-minimap">
+    <canvas id="tree-minimap-canvas" width="200" height="150"></canvas>
+    <div class="tree-minimap-view" id="tree-minimap-view"></div>
+  </div>`
+}
+
+// 조직도 인터랙션 스크립트 — 접기/펼치기 + 확대/축소(줌) + 미니맵 + 드래그 팬
 const panScript = `<script>
 (function(){
   var vp = document.getElementById('tree-viewport');
   if(!vp) return;
-  // 트리는 수평 중앙 정렬이라 루트가 캔버스 가운데 위치 → 로드 시 가로 중앙으로 스크롤해 루트가 보이게
-  function centerRoot(){ vp.scrollLeft = Math.max(0, (vp.scrollWidth - vp.clientWidth) / 2); }
-  centerRoot();
-  window.addEventListener('load', centerRoot);
+  var tree = vp.querySelector('.bc-tree');
+  if(!tree) return;
+
+  // ===== 확대/축소 (줌) : .bc-tree 에 transform:scale 적용 =====
+  var zoom = 1, MIN = 0.15, MAX = 1.6;
+  var zoomLabel = document.getElementById('tc-zoom');
+  function applyZoom(){
+    tree.style.transform = 'scale(' + zoom + ')';
+    tree.style.transformOrigin = '0 0';
+    if(zoomLabel) zoomLabel.textContent = Math.round(zoom*100) + '%';
+    syncMinimap();
+  }
+  function setZoom(z, cx, cy){
+    z = Math.max(MIN, Math.min(MAX, z));
+    if(z === zoom) return;
+    // 뷰포트 기준 커서 위치의 콘텐츠 좌표를 유지하면서 확대
+    var rect = vp.getBoundingClientRect();
+    var px = (cx==null? rect.width/2 : cx) ; var py = (cy==null? rect.height/2 : cy);
+    var contentX = (vp.scrollLeft + px) / zoom;
+    var contentY = (vp.scrollTop + py) / zoom;
+    zoom = z; applyZoom();
+    vp.scrollLeft = contentX * zoom - px;
+    vp.scrollTop  = contentY * zoom - py;
+  }
+  // 트리를 뷰포트에 맞춰 전체가 보이도록 축소
+  function fitAll(){
+    tree.style.transform = 'scale(1)';
+    var w = tree.scrollWidth, h = tree.scrollHeight;
+    var z = Math.min(vp.clientWidth / (w+40), vp.clientHeight / (h+40), 1);
+    zoom = Math.max(MIN, z); applyZoom();
+    centerRoot();
+  }
+  function centerRoot(){
+    // 루트 카드가 가로 중앙에 오도록 스크롤 (스케일 반영)
+    vp.scrollLeft = Math.max(0, (tree.scrollWidth*zoom - vp.clientWidth) / 2);
+    vp.scrollTop = 0;
+    syncMinimap();
+  }
+
+  // ===== 접기/펼치기 =====
+  function nodeOf(btn){ return btn.closest('.bc-node'); }
+  function toggleNode(node){
+    var collapsed = node.classList.toggle('is-collapsed');
+    var btn = node.querySelector(':scope > .bc-card-wrap .bc-toggle');
+    if(btn){ btn.classList.toggle('is-collapsed', collapsed);
+      var ic = btn.querySelector('.bc-toggle-ic'); if(ic) ic.textContent = collapsed ? '+' : '\u2212'; }
+    // 레이아웃 변경 후 미니맵 갱신
+    setTimeout(syncMinimap, 30);
+  }
+  vp.addEventListener('click', function(e){
+    var btn = e.target.closest('.bc-toggle');
+    if(btn){ e.preventDefault(); e.stopPropagation(); toggleNode(nodeOf(btn)); }
+  });
+  // 컨트롤바: 모두 펼치기 / 접기
+  var controls = document.getElementById('tree-controls');
+  if(controls){
+    controls.addEventListener('click', function(e){
+      var b = e.target.closest('button'); if(!b) return;
+      var t = b.getAttribute('data-tree');
+      var z = b.getAttribute('data-zoom');
+      if(t === 'expand'){
+        tree.querySelectorAll('.bc-node.has-kids').forEach(function(n){
+          n.classList.remove('is-collapsed');
+          var bt=n.querySelector(':scope > .bc-card-wrap .bc-toggle');
+          if(bt){bt.classList.remove('is-collapsed');var ic=bt.querySelector('.bc-toggle-ic');if(ic)ic.textContent='\u2212';}
+        });
+        setTimeout(syncMinimap, 30);
+      } else if(t === 'collapse'){
+        // 초기 상태로: depth>=2 접기 (여기선 루트 직속 2단계만 남기고 접음)
+        var roots = tree.querySelectorAll('.bc-tree > .bc-node');
+        collapseToDepth(tree.querySelector(':scope > .bc-node'), 0, 2);
+        setTimeout(syncMinimap, 30);
+      } else if(z === 'in'){ setZoom(zoom*1.25); }
+      else if(z === 'out'){ setZoom(zoom/1.25); }
+      else if(z === 'reset'){ zoom=1; applyZoom(); centerRoot(); }
+      else if(z === 'fit'){ fitAll(); }
+    });
+  }
+  function collapseToDepth(node, depth, openDepth){
+    if(!node) return;
+    var kids = node.classList.contains('has-kids');
+    if(kids){
+      var shouldCollapse = depth >= openDepth;
+      node.classList.toggle('is-collapsed', shouldCollapse);
+      var bt=node.querySelector(':scope > .bc-card-wrap .bc-toggle');
+      if(bt){bt.classList.toggle('is-collapsed',shouldCollapse);var ic=bt.querySelector('.bc-toggle-ic');if(ic)ic.textContent=shouldCollapse?'+':'\u2212';}
+    }
+    // 하위 노드 재귀
+    var childNodes = node.querySelectorAll(':scope > .bc-children > .bc-child > .bc-node');
+    childNodes.forEach(function(c){ collapseToDepth(c, depth+1, openDepth); });
+  }
+
+  // ===== 휠 줌 (Ctrl/일반 휠 모두 줌으로) =====
+  vp.addEventListener('wheel', function(e){
+    e.preventDefault();
+    var rect = vp.getBoundingClientRect();
+    var factor = e.deltaY < 0 ? 1.12 : 1/1.12;
+    setZoom(zoom*factor, e.clientX-rect.left, e.clientY-rect.top);
+  }, { passive:false });
+
+  // ===== 드래그 팬 =====
   var down=false, sx=0, sy=0, sl=0, st=0, moved=false;
   vp.addEventListener('mousedown', function(e){
-    if(e.target.closest('a')) return;
+    if(e.target.closest('a')||e.target.closest('.bc-toggle')) return;
     down=true; moved=false; sx=e.pageX; sy=e.pageY; sl=vp.scrollLeft; st=vp.scrollTop;
     vp.classList.add('grabbing');
   });
@@ -472,9 +594,74 @@ const panScript = `<script>
     var dx=e.pageX-sx, dy=e.pageY-sy;
     if(Math.abs(dx)>3||Math.abs(dy)>3) moved=true;
     vp.scrollLeft = sl-dx; vp.scrollTop = st-dy;
+    syncMinimap();
   });
-  // 클릭 후 드래그였으면 링크 이동 방지
   vp.addEventListener('click', function(e){ if(moved){ e.preventDefault(); e.stopPropagation(); } }, true);
+  vp.addEventListener('scroll', function(){ syncMinimap(); });
+
+  // ===== 미니맵 =====
+  var mm = document.getElementById('tree-minimap');
+  var mmCanvas = document.getElementById('tree-minimap-canvas');
+  var mmView = document.getElementById('tree-minimap-view');
+  function drawMinimap(){
+    if(!mmCanvas) return;
+    var ctx = mmCanvas.getContext('2d');
+    var cw = mmCanvas.width, ch = mmCanvas.height;
+    ctx.clearRect(0,0,cw,ch);
+    // 콘텐츠 실제 크기(스케일=1 기준)
+    var contentW = tree.scrollWidth, contentH = tree.scrollHeight;
+    if(!contentW||!contentH) return;
+    var s = Math.min(cw/contentW, ch/contentH);
+    mm._s = s; mm._ox = (cw - contentW*s)/2; mm._oy = 4;
+    ctx.save(); ctx.translate(mm._ox, mm._oy); ctx.scale(s, s);
+    // 카드들을 점/사각형으로 그림
+    var cards = tree.querySelectorAll('.bc-node');
+    var treeRect = tree.getBoundingClientRect();
+    ctx.fillStyle = '#8ba2d8';
+    cards.forEach(function(n){
+      // is-collapsed 부모 밑의 숨은 노드는 건너뜀
+      if(n.offsetParent === null) return;
+      var r = n.querySelector(':scope > .bc-card-wrap');
+      if(!r) return;
+      var rr = r.getBoundingClientRect();
+      var x = (rr.left - treeRect.left)/zoom;
+      var y = (rr.top - treeRect.top)/zoom;
+      var w = rr.width/zoom, h = rr.height/zoom;
+      ctx.fillRect(x, y, w, h);
+    });
+    ctx.restore();
+  }
+  function syncMinimap(){
+    if(!mm || !mmView) return;
+    drawMinimap();
+    var s = mm._s||0, ox=mm._ox||0, oy=mm._oy||0;
+    // 현재 뷰포트가 보는 콘텐츠 영역(스케일=1 기준)
+    var vx = vp.scrollLeft/zoom, vy = vp.scrollTop/zoom;
+    var vw = vp.clientWidth/zoom, vh = vp.clientHeight/zoom;
+    mmView.style.left = (ox + vx*s) + 'px';
+    mmView.style.top = (oy + vy*s) + 'px';
+    mmView.style.width = (vw*s) + 'px';
+    mmView.style.height = (vh*s) + 'px';
+  }
+  if(mmCanvas){
+    // 미니맵 클릭 → 해당 위치로 이동
+    function mmNav(e){
+      var rect = mmCanvas.getBoundingClientRect();
+      var mx = e.clientX-rect.left, my = e.clientY-rect.top;
+      var s = mm._s||1, ox=mm._ox||0, oy=mm._oy||0;
+      var contentX = (mx-ox)/s, contentY=(my-oy)/s;
+      vp.scrollLeft = contentX*zoom - vp.clientWidth/2;
+      vp.scrollTop = contentY*zoom - vp.clientHeight/2;
+      syncMinimap();
+    }
+    mmCanvas.addEventListener('click', mmNav);
+  }
+
+  // ===== 초기화 =====
+  applyZoom();
+  centerRoot();
+  window.addEventListener('load', function(){ centerRoot(); syncMinimap(); });
+  setTimeout(function(){ centerRoot(); syncMinimap(); }, 60);
 })();
 </script>`
 
@@ -485,8 +672,12 @@ export function memberRecommendTreeBody(tree: TreeInfo, root: string = ''): stri
   <h4 style="margin:14px 0;color:#444"><i class="fas fa-users"></i> 추천 조직도 (직접추천 · 전체 조직도)</h4>
   ${treeSearchForm('/member/tree', root)}
   ${tree.shown ? treeSummary(tree, '/member/tree', root) : ''}
-  <div class="tree-viewport" id="tree-viewport">
-    ${tree.html || '<p style="color:#999">등록된 회원이 없습니다.</p>'}
+  <div class="tree-stage">
+    ${tree.shown ? treeControls() : ''}
+    <div class="tree-viewport" id="tree-viewport">
+      ${tree.html || '<p style="color:#999">등록된 회원이 없습니다.</p>'}
+    </div>
+    ${tree.shown ? treeMinimap() : ''}
   </div>
   ${panScript}`
 }
@@ -498,8 +689,12 @@ export function memberSponsorTreeBody(tree: TreeInfo, root: string = ''): string
   <h4 style="margin:14px 0;color:#444"><i class="fas fa-sitemap"></i> 후원 조직도 (후원추천 · 좌/우 이진트리)</h4>
   ${treeSearchForm('/member/tree/sponsor', root)}
   ${tree.shown ? treeSummary(tree, '/member/tree/sponsor', root) : ''}
-  <div class="tree-viewport" id="tree-viewport">
-    ${tree.html || '<p style="color:#999">등록된 회원이 없습니다.</p>'}
+  <div class="tree-stage">
+    ${tree.shown ? treeControls() : ''}
+    <div class="tree-viewport" id="tree-viewport">
+      ${tree.html || '<p style="color:#999">등록된 회원이 없습니다.</p>'}
+    </div>
+    ${tree.shown ? treeMinimap() : ''}
   </div>
   ${panScript}`
 }

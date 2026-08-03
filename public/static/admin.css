@@ -199,8 +199,8 @@ table.data td.right, table.data th.right { text-align:right; }
 .bt-card:hover { background:#eef4fc; border-color:#4a90d0; }
 
 /* ===== 좌/우 비교형 이진트리 카드 (부모 위 · 좌/우 자식 아래 나란히 · 정통 조직도 커넥터) ===== */
-/* 색상 변수 */
-:root { --bc-line:#b8c2d8; --bc-line-w:2px; --bc-gap-v:26px; }
+/* 색상 변수 — 참조 이미지처럼 가늘고 깔끔한 선 */
+:root { --bc-line:#aab6cc; --bc-line-w:1.5px; --bc-gap-v:30px; --bc-bg:#fbfcfe; }
 
 .bc-tree { display:inline-block; min-width:100%; text-align:center; padding:8px 8px 24px; }
 .bc-node { display:inline-flex; flex-direction:column; align-items:center; position:relative; }
@@ -250,16 +250,59 @@ table.data td.right, table.data th.right { text-align:right; }
 }
 /* 첫 자식의 왼쪽 절반 브릿지 가리기 */
 .bc-children.double > .bc-child:first-child::after {
-  content:""; position:absolute; top:calc(var(--bc-gap-v) * -1); left:0; width:50%;
-  height:var(--bc-line-w); background:#fbfcfe; z-index:1;
+  content:""; position:absolute; top:0; left:0; width:50%;
+  height:var(--bc-line-w); background:var(--bc-bg); z-index:1;
 }
 /* 막내 자식의 오른쪽 절반 브릿지 가리기 */
 .bc-children.double > .bc-child:last-child::after {
-  content:""; position:absolute; top:calc(var(--bc-gap-v) * -1); right:0; width:50%;
-  height:var(--bc-line-w); background:#fbfcfe; z-index:1;
+  content:""; position:absolute; top:0; right:0; width:50%;
+  height:var(--bc-line-w); background:var(--bc-bg); z-index:1;
 }
 /* 자식 1명: 가로 브릿지 없음, 세로선만 중앙 */
 .bc-children.single { padding-top:calc(var(--bc-gap-v) * 2); }
+
+/* ---- 접기/펼치기 ---- */
+/* 접힌 노드는 자식 묶음을 숨긴다 (서버가 전 회원을 렌더해도 화면엔 상위만 보임) */
+.bc-node.is-collapsed > .bc-children { display:none; }
+/* 접기/펼치기 토글 버튼 — 카드 하단 중앙에 원형 배지 */
+.bc-toggle {
+  position:absolute; bottom:-15px; left:50%; transform:translateX(-50%);
+  display:inline-flex; align-items:center; gap:3px; z-index:5;
+  height:26px; padding:0 9px 0 7px; border:1.5px solid #9db0d4; border-radius:14px;
+  background:#fff; color:#3a5aa0; font-size:12px; font-weight:800; cursor:pointer;
+  box-shadow:0 2px 5px rgba(40,70,130,.18); line-height:1; transition:all .12s;
+}
+.bc-toggle:hover { background:#eef4fc; border-color:#4a90d0; }
+.bc-toggle.is-collapsed { background:#eaf3ff; border-color:#4a90d0; color:#1f6fc9; }
+.bc-toggle .bc-toggle-ic { font-size:14px; width:12px; text-align:center; }
+.bc-toggle .bc-toggle-cnt { font-size:11px; color:#7788aa; font-weight:700; }
+.bc-toggle.is-collapsed .bc-toggle-cnt { color:#1f6fc9; }
+/* 접힌 노드 카드에 살짝 강조(하위가 더 있다는 신호) */
+.bc-node.is-collapsed > .bc-card-wrap > .bc-card { border-style:dashed; }
+
+/* ===== 조직도 스테이지(뷰포트 + 컨트롤 + 미니맵 겹침) ===== */
+.tree-stage { position:relative; }
+
+/* 확대/축소·펼치기 컨트롤 바 (뷰포트 위 좌상단에 겹침) */
+.tree-controls { position:absolute; top:10px; left:12px; z-index:20;
+  display:flex; gap:8px; flex-wrap:wrap; }
+.tree-controls .tc-group { display:inline-flex; align-items:center; gap:2px;
+  background:rgba(255,255,255,.95); border:1px solid #d6dded; border-radius:8px;
+  padding:3px 5px; box-shadow:0 2px 8px rgba(40,70,130,.12); }
+.tc-btn { display:inline-flex; align-items:center; gap:5px; height:30px; min-width:30px;
+  justify-content:center; border:none; background:transparent; color:#3a4a66;
+  font-size:13px; font-weight:700; border-radius:6px; cursor:pointer; padding:0 8px; }
+.tc-btn:hover { background:#eaf1fb; color:#1f6fc9; }
+.tc-btn.tc-txt { font-size:12px; }
+.tc-zoom { min-width:44px; text-align:center; font-size:12px; font-weight:800; color:#2b3350; }
+
+/* 미니맵 (우측 하단) */
+.tree-minimap { position:absolute; right:14px; bottom:14px; z-index:20;
+  width:208px; height:158px; background:rgba(255,255,255,.96); border:1px solid #cfd8e8;
+  border-radius:8px; box-shadow:0 3px 12px rgba(40,70,130,.18); padding:4px; overflow:hidden; }
+.tree-minimap canvas { display:block; width:200px; height:150px; cursor:pointer; }
+.tree-minimap-view { position:absolute; border:1.5px solid #e0672c; background:rgba(224,138,60,.14);
+  pointer-events:none; border-radius:2px; box-sizing:border-box; min-width:6px; min-height:6px; }
 
 /* ===== 조직도 탭 ===== */
 .tree-tabs { display:flex; gap:6px; border-bottom:2px solid #e2e6ea; }
