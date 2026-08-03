@@ -165,25 +165,21 @@ app.get('/member/new', async (c) => {
 // 후원 조직도 (sponsor_id 기준, 좌/우 비교형 이진트리 카드) — 기본 3단계, drill-down
 app.get('/member/tree/sponsor', async (c) => {
   const rootQ = (c.req.query('root') || '').trim()
-  const raw = c.req.query('depth')
-  const depth = raw ? Math.min(Math.max(parseInt(raw, 10) || 3, 1), 8) : 3
   const { results } = await c.env.DB.prepare(
     'SELECT member_id, name, member_code, sponsor_id, recommender_id, rank, sales_count, c_point FROM members'
   ).all<any>()
-  const tree = buildBinaryCardTree(results, 'sponsor_id', rootQ, depth, '/member/tree/sponsor')
-  return page(c, 'member', '회원관리 - 후원 조직도(이진트리)', P.memberSponsorTreeBody(tree, rootQ, depth))
+  const tree = buildBinaryCardTree(results, 'sponsor_id', rootQ)
+  return page(c, 'member', '회원관리 - 후원 조직도(이진트리)', P.memberSponsorTreeBody(tree, rootQ))
 })
 
-// 추천 조직도 (recommender_id 기준, 좌/우 비교형 이진트리 카드) — 기본 3단계, drill-down
+// 추천 조직도 (recommender_id 기준, 좌/우 비교형 이진트리 카드) — 전체 한 화면, 스크롤 탐색
 app.get('/member/tree', async (c) => {
   const rootQ = (c.req.query('root') || '').trim()
-  const raw = c.req.query('depth')
-  const depth = raw ? Math.min(Math.max(parseInt(raw, 10) || 3, 1), 8) : 3
   const { results } = await c.env.DB.prepare(
     'SELECT member_id, name, member_code, sponsor_id, recommender_id, rank, sales_count, c_point FROM members'
   ).all<any>()
-  const tree = buildBinaryCardTree(results, 'recommender_id', rootQ, depth, '/member/tree')
-  return page(c, 'member', '회원관리 - 추천 조직도', P.memberRecommendTreeBody(tree, rootQ, depth))
+  const tree = buildBinaryCardTree(results, 'recommender_id', rootQ)
+  return page(c, 'member', '회원관리 - 추천 조직도', P.memberRecommendTreeBody(tree, rootQ))
 })
 
 // ---------- 매출관리 ----------
@@ -532,9 +528,9 @@ function binCard(m: any, side: string): string {
   </div>`
 }
 
-// ===== 좌/우 비교형 이진트리 카드 (부모 위 · 좌/우 자식 아래 나란히 · 곡선 커넥터) =====
-// 등급에 따라 VIP/일반 스타일. baseUrl 은 drill-down(카드 클릭 시 해당 회원을 루트로) 링크용.
-function bigCard(m: any, side: string, baseUrl: string, isRoot: boolean, hasHidden: boolean): string {
+// ===== 좌/우 비교형 이진트리 카드 (부모 위 · 좌/우 자식 아래 나란히 · 정통 조직도 커넥터) =====
+// 등급에 따라 VIP/일반 스타일.
+function bigCard(m: any, side: string, isRoot: boolean): string {
   if (!m) {
     return `<div class="bc-card bc-empty">
       ${side ? `<span class="bc-pos bc-pos-${side === '좌' ? 'L' : 'R'}">${side}</span>` : ''}
@@ -548,19 +544,17 @@ function bigCard(m: any, side: string, baseUrl: string, isRoot: boolean, hasHidd
   // 배지 라벨: '일반'만 있으면 원본 이미지처럼 '일반회원'으로 표기
   const rankLabel = rankRaw === '일반' ? '일반회원' : rankRaw
   const posBadge = side ? `<span class="bc-pos bc-pos-${side === '좌' ? 'L' : 'R'}">${side}</span>` : ''
-  const drill = hasHidden
-    ? `<a class="bc-more" href="${baseUrl}?root=${encodeURIComponent(m.member_id)}" title="이 회원을 최상위로 하위 조직 보기"><i class="fas fa-search-plus"></i></a>`
-    : ''
   return `<div class="bc-card ${cls}${isRoot ? ' bc-root' : ''}">
     ${posBadge}
     <div class="bc-name-row">${dot}<span class="bc-name">${treeEsc(m.name)}</span><span class="bc-rank ${isVip ? 'bc-rank-vip' : ''}">${treeEsc(rankLabel)}</span></div>
     <div class="bc-id">@${treeEsc(m.member_id)} · ${treeEsc(m.member_code || '-')}</div>
-    <div class="bc-meta">매출 ${Number(m.sales_count) || 0}건 · ${Number(m.c_point) || 0}P ${drill}</div>
+    <div class="bc-meta">매출 ${Number(m.sales_count) || 0}건 · ${Number(m.c_point) || 0}P</div>
   </div>`
 }
 
-// 좌/우 비교형 이진트리 — 기본 maxDepth 단계만 카드로 펼침(drill-down)
-function buildBinaryCardTree(members: any[], parentField: string, rootId: string, maxDepth: number, baseUrl: string): TreeResult {
+// 좌/우 비교형 이진트리 — 전체(전 회원)를 한 캔버스에 렌더. 스크롤/터치로 전체 탐색.
+// 커넥터: 부모 아래 세로선 → (자식 2명이면) 가로 브릿지 → 각 자식 위 세로선.
+function buildBinaryCardTree(members: any[], parentField: string, rootId: string): TreeResult {
   const { children, root } = indexTree(members, parentField, rootId)
   if (!root) return { html: '', shown: 0, total: members.length, rootName: '', rootId: '', maxDepth: 0 }
   let shown = 0
@@ -569,18 +563,14 @@ function buildBinaryCardTree(members: any[], parentField: string, rootId: string
     shown++
     if (depth > deepest) deepest = depth
     const kids = (children[m.member_id] || []).slice(0, 2)
-    const allKids = children[m.member_id] || []
-    const canExpand = kids.length > 0 && depth < maxDepth
-    // 마지막 단계인데 자식이 있으면 drill-down 아이콘 표시
-    const hasHiddenBelow = allKids.length > 0 && depth >= maxDepth
-    const card = bigCard(m, side, baseUrl, depth === 0, hasHiddenBelow)
+    const card = bigCard(m, side, depth === 0)
     let childrenHtml = ''
-    if (canExpand) {
+    if (kids.length > 0) {
       const left = kids[0]
       const right = kids[1]
-      childrenHtml = `
-        <div class="bc-connector"></div>
-        <div class="bc-branch bc-branch-${kids.length}">
+      // 자식이 1명이면 single, 2명이면 double 클래스 → CSS 커넥터 분기
+      const branchCls = kids.length === 2 ? 'bc-children double' : 'bc-children single'
+      childrenHtml = `<div class="${branchCls}">
           <div class="bc-child">${node(left, depth + 1, '좌')}</div>
           ${right ? `<div class="bc-child">${node(right, depth + 1, '우')}</div>` : ''}
         </div>`

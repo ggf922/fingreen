@@ -133,7 +133,10 @@ table.data td.right, table.data th.right { text-align:right; }
 .sel-sm { height:28px; border:1px solid #ccc; border-radius:4px; font-size:12px; padding:0 6px; }
 
 /* ===== 조직도 2진트리 카드 그래픽 ===== */
-.tree-viewport { overflow:auto; padding:24px 12px; background:#fbfcfe; border:1px solid #e6ebf2; border-radius:8px; }
+/* 스크롤/드래그로 전체 조직도를 탐색하는 큰 캔버스 뷰포트 */
+.tree-viewport { overflow:auto; max-height:72vh; padding:28px 20px; background:#fbfcfe;
+  border:1px solid #e6ebf2; border-radius:10px; cursor:grab; -webkit-overflow-scrolling:touch; }
+.tree-viewport.grabbing { cursor:grabbing; user-select:none; }
 .tree-root { display:inline-block; min-width:100%; text-align:center; }
 .tree-node { display:inline-flex; flex-direction:column; align-items:center; position:relative; }
 .tree-card-wrap { display:flex; justify-content:center; }
@@ -195,18 +198,22 @@ table.data td.right, table.data th.right { text-align:right; }
 .bt-meta { color:#a2aabd; font-size:11px; }
 .bt-card:hover { background:#eef4fc; border-color:#4a90d0; }
 
-/* ===== 좌/우 비교형 이진트리 카드 (부모 위 · 좌/우 자식 아래 나란히) ===== */
-.bc-tree { display:inline-block; min-width:100%; text-align:center; padding:16px 8px 24px; }
+/* ===== 좌/우 비교형 이진트리 카드 (부모 위 · 좌/우 자식 아래 나란히 · 정통 조직도 커넥터) ===== */
+/* 색상 변수 */
+:root { --bc-line:#b8c2d8; --bc-line-w:2px; --bc-gap-v:26px; }
+
+.bc-tree { display:inline-block; min-width:100%; text-align:center; padding:8px 8px 24px; }
 .bc-node { display:inline-flex; flex-direction:column; align-items:center; position:relative; }
-.bc-card-wrap { display:flex; justify-content:center; }
+.bc-card-wrap { display:flex; justify-content:center; position:relative; }
+
 .bc-card {
-  position:relative; text-align:left; min-width:230px; max-width:260px;
+  position:relative; z-index:1; text-align:left; min-width:224px; max-width:260px;
   background:#fff; border:2.5px solid #c2cbdd; border-radius:16px;
   padding:12px 16px; box-shadow:0 3px 8px rgba(30,60,120,.08);
 }
 .bc-card.bc-normal { border-color:#c2cbdd; }
 .bc-card.bc-vip { border-color:#f5a623; box-shadow:0 3px 10px rgba(245,166,35,.25); }
-.bc-card.bc-root { border-width:3px; }
+.bc-card.bc-root { border-width:3px; border-color:#8ba2d8; }
 .bc-card.bc-empty { border-style:dashed; opacity:.5; min-width:150px; }
 .bc-dot { display:inline-block; width:9px; height:9px; border-radius:50%; background:#37c26a; margin-right:2px; }
 .bc-name-row { display:flex; align-items:center; gap:7px; margin-bottom:5px; }
@@ -214,27 +221,34 @@ table.data td.right, table.data th.right { text-align:right; }
 .bc-rank { margin-left:auto; font-size:11px; font-weight:700; color:#fff; background:#8b96b3; border-radius:12px; padding:3px 11px; white-space:nowrap; }
 .bc-rank.bc-rank-vip { background:#f5a623; }
 .bc-id { font-size:13px; color:#5a668a; margin-bottom:4px; }
-.bc-meta { font-size:12px; color:#a2aabd; display:flex; align-items:center; gap:8px; }
-.bc-more { margin-left:auto; color:#4a90d0; text-decoration:none; font-size:14px;
-  width:24px; height:24px; display:inline-flex; align-items:center; justify-content:center;
-  border:1px solid #cfe0f2; border-radius:6px; background:#f2f8ff; }
-.bc-more:hover { background:#4a90d0; color:#fff; border-color:#4a90d0; }
+.bc-meta { font-size:12px; color:#a2aabd; }
 /* 좌/우 위치 배지 */
-.bc-pos { position:absolute; top:-11px; left:16px; font-size:11px; font-weight:800; color:#fff; border-radius:6px; padding:2px 9px; box-shadow:0 1px 3px rgba(0,0,0,.15); }
+.bc-pos { position:absolute; top:-11px; left:16px; font-size:11px; font-weight:800; color:#fff; border-radius:6px; padding:2px 9px; box-shadow:0 1px 3px rgba(0,0,0,.15); z-index:2; }
 .bc-pos-L { background:#4a90d0; }
 .bc-pos-R { background:#e08a3c; }
-/* 세로 커넥터 (부모 → 자식 묶음) */
-.bc-connector { width:2.5px; height:28px; background:#c2cbdd; margin:0 auto; }
-/* 좌/우 자식 배치 */
-.bc-branch { display:flex; justify-content:center; align-items:flex-start; gap:36px; position:relative; padding-top:28px; }
-.bc-branch .bc-child { position:relative; display:flex; flex-direction:column; align-items:center; }
-/* 자식으로 내려가는 세로선 */
-.bc-branch .bc-child::before { content:""; position:absolute; top:-28px; width:2.5px; height:28px; background:#c2cbdd; }
-/* 좌/우 두 자식일 때: 위쪽 가로선 */
-.bc-branch-2::before { content:""; position:absolute; top:0; left:25%; right:25%; height:2.5px; background:#c2cbdd; border-radius:2px; }
-/* 자식 1명일 때는 가로선 불필요 */
-.bc-branch-1 { padding-top:28px; }
-.bc-branch-1 .bc-child::before { left:50%; }
+
+/* ---- 커넥터: 순수 CSS 조직도 방식 ---- */
+/* 자식 묶음 */
+.bc-children { display:flex; justify-content:center; align-items:flex-start; gap:44px;
+  position:relative; padding-top:calc(var(--bc-gap-v) * 2); }
+/* 부모 카드 → 가로 브릿지로 내려오는 세로선 (:has 미지원 브라우저 대비 보강) */
+.bc-children::after {
+  content:""; position:absolute; top:calc(var(--bc-gap-v) * -1); left:50%; transform:translateX(-50%);
+  width:var(--bc-line-w); height:var(--bc-gap-v); background:var(--bc-line);
+}
+.bc-children > .bc-child { position:relative; display:flex; flex-direction:column; align-items:center; }
+/* 각 자식 위로 올라가는 세로선 */
+.bc-children > .bc-child::before {
+  content:""; position:absolute; top:calc(var(--bc-gap-v) * -1); left:50%; transform:translateX(-50%);
+  width:var(--bc-line-w); height:var(--bc-gap-v); background:var(--bc-line);
+}
+/* 자식 2명: 두 자식을 잇는 가로 브릿지 (첫째 중앙 ~ 둘째 중앙) */
+.bc-children.double::before {
+  content:""; position:absolute; top:0; left:25%; right:25%;
+  height:var(--bc-line-w); background:var(--bc-line); border-radius:2px;
+}
+/* 자식 1명: 가로 브릿지 없음, 세로선만 중앙 */
+.bc-children.single { padding-top:calc(var(--bc-gap-v) * 2); }
 
 /* ===== 조직도 탭 ===== */
 .tree-tabs { display:flex; gap:6px; border-bottom:2px solid #e2e6ea; }

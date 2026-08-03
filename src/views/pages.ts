@@ -428,17 +428,13 @@ function treeTabs(active: 'recommend' | 'sponsor'): string {
   </div>`
 }
 
-function treeSearchForm(action: string, root: string, depth: number): string {
-  // 좌/우 비교형 이진트리 카드 뷰 — 한 화면에 펼칠 단계(1~8). 기본 3단계.
-  const opts = [2, 3, 4, 5, 6]
+function treeSearchForm(action: string, root: string): string {
+  // 전체를 한 화면에 렌더 → 기준 회원(root)만 선택. 비우면 최상위 전체.
   return `
   <form class="searchbar" method="GET" action="${action}">
-    <input type="text" name="root" value="${esc(root)}" placeholder="기준 회원ID (비우면 최상위)">
-    <select name="depth" class="sel-sm">
-      ${opts.map((d) => `<option value="${d}"${d === depth ? ' selected' : ''}>${d}단계 펼치기</option>`).join('')}
-    </select>
+    <input type="text" name="root" value="${esc(root)}" placeholder="기준 회원ID (비우면 최상위 전체)">
     <button type="submit" class="btn btn-blue btn-sm">조직도 보기</button>
-    <a href="${action}" class="btn btn-gray btn-sm">최상위로</a>
+    <a href="${action}" class="btn btn-gray btn-sm">최상위 전체</a>
   </form>`
 }
 
@@ -447,36 +443,61 @@ interface TreeInfo { html: string; shown: number; total: number; rootName: strin
 function treeSummary(t: TreeInfo, action: string, root: string): string {
   const isSubtree = !!root
   return `<div class="tree-summary">
-    <span class="ts-item"><i class="fas fa-user-check"></i> 화면 표시 <b>${t.shown}</b> / 전체 <b>${t.total}</b>명</span>
-    <span class="ts-item"><i class="fas fa-layer-group"></i> 펼친 깊이 <b>${t.maxDepth}</b>단계</span>
-    <span class="ts-item"><i class="fas fa-crown"></i> 기준 회원 <b>${esc(t.rootName)}</b> (@${esc(t.rootId)})</span>
-    <span class="ts-badge ts-info"><i class="fas fa-search-plus"></i> 카드의 확대 아이콘을 누르면 하위 조직으로 이동</span>
-    ${isSubtree ? `<a href="${action}" class="ts-badge ts-ok ts-link"><i class="fas fa-home"></i> 최상위로 돌아가기</a>` : ''}
+    <span class="ts-item"><i class="fas fa-user-check"></i> 표시 회원 <b>${t.shown}</b> / 전체 <b>${t.total}</b>명</span>
+    <span class="ts-item"><i class="fas fa-layer-group"></i> 최대 깊이 <b>${t.maxDepth}</b>단계</span>
+    <span class="ts-item"><i class="fas fa-crown"></i> 최상위 회원 <b>${esc(t.rootName)}</b> (@${esc(t.rootId)})</span>
+    <span class="ts-badge ts-info"><i class="fas fa-arrows-alt"></i> 마우스 드래그·스크롤 또는 터치로 조직도 전체를 이동해서 볼 수 있습니다</span>
+    ${isSubtree ? `<a href="${action}" class="ts-badge ts-ok ts-link"><i class="fas fa-home"></i> 최상위 전체 보기</a>` : ''}
   </div>`
 }
 
-// ============ 추천 조직도 (recommender_id 기준, 일반 트리) ============
-export function memberRecommendTreeBody(tree: TreeInfo, root: string = '', depth: number = 3): string {
+// 드래그(팬) 스크롤 스크립트 — 뷰포트를 마우스로 잡고 끌어서 이동
+const panScript = `<script>
+(function(){
+  var vp = document.getElementById('tree-viewport');
+  if(!vp) return;
+  var down=false, sx=0, sy=0, sl=0, st=0, moved=false;
+  vp.addEventListener('mousedown', function(e){
+    if(e.target.closest('a')) return;
+    down=true; moved=false; sx=e.pageX; sy=e.pageY; sl=vp.scrollLeft; st=vp.scrollTop;
+    vp.classList.add('grabbing');
+  });
+  window.addEventListener('mouseup', function(){ down=false; vp.classList.remove('grabbing'); });
+  window.addEventListener('mousemove', function(e){
+    if(!down) return;
+    var dx=e.pageX-sx, dy=e.pageY-sy;
+    if(Math.abs(dx)>3||Math.abs(dy)>3) moved=true;
+    vp.scrollLeft = sl-dx; vp.scrollTop = st-dy;
+  });
+  // 클릭 후 드래그였으면 링크 이동 방지
+  vp.addEventListener('click', function(e){ if(moved){ e.preventDefault(); e.stopPropagation(); } }, true);
+})();
+</script>`
+
+// ============ 추천 조직도 (recommender_id 기준, 좌/우 이진트리) ============
+export function memberRecommendTreeBody(tree: TreeInfo, root: string = ''): string {
   return `
   ${treeTabs('recommend')}
   <h4 style="margin:14px 0;color:#444"><i class="fas fa-users"></i> 추천 조직도 (직접추천 · 좌/우 이진트리)</h4>
-  ${treeSearchForm('/member/tree', root, depth)}
+  ${treeSearchForm('/member/tree', root)}
   ${tree.shown ? treeSummary(tree, '/member/tree', root) : ''}
-  <div class="tree-viewport">
+  <div class="tree-viewport" id="tree-viewport">
     ${tree.html || '<p style="color:#999">등록된 회원이 없습니다.</p>'}
-  </div>`
+  </div>
+  ${panScript}`
 }
 
-// ============ 후원 조직도 (sponsor_id 기준, 2진트리 카드 그래픽) ============
-export function memberSponsorTreeBody(tree: TreeInfo, root: string = '', depth: number = 3): string {
+// ============ 후원 조직도 (sponsor_id 기준, 좌/우 이진트리) ============
+export function memberSponsorTreeBody(tree: TreeInfo, root: string = ''): string {
   return `
   ${treeTabs('sponsor')}
   <h4 style="margin:14px 0;color:#444"><i class="fas fa-sitemap"></i> 후원 조직도 (후원추천 · 좌/우 이진트리)</h4>
-  ${treeSearchForm('/member/tree/sponsor', root, depth)}
+  ${treeSearchForm('/member/tree/sponsor', root)}
   ${tree.shown ? treeSummary(tree, '/member/tree/sponsor', root) : ''}
-  <div class="tree-viewport">
+  <div class="tree-viewport" id="tree-viewport">
     ${tree.html || '<p style="color:#999">등록된 회원이 없습니다.</p>'}
-  </div>`
+  </div>
+  ${panScript}`
 }
 
 // ===== helpers =====
