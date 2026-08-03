@@ -195,6 +195,47 @@ table.data td.right, table.data th.right { text-align:right; }
 .bt-meta { color:#a2aabd; font-size:11px; }
 .bt-card:hover { background:#eef4fc; border-color:#4a90d0; }
 
+/* ===== 좌/우 비교형 이진트리 카드 (부모 위 · 좌/우 자식 아래 나란히) ===== */
+.bc-tree { display:inline-block; min-width:100%; text-align:center; padding:16px 8px 24px; }
+.bc-node { display:inline-flex; flex-direction:column; align-items:center; position:relative; }
+.bc-card-wrap { display:flex; justify-content:center; }
+.bc-card {
+  position:relative; text-align:left; min-width:230px; max-width:260px;
+  background:#fff; border:2.5px solid #c2cbdd; border-radius:16px;
+  padding:12px 16px; box-shadow:0 3px 8px rgba(30,60,120,.08);
+}
+.bc-card.bc-normal { border-color:#c2cbdd; }
+.bc-card.bc-vip { border-color:#f5a623; box-shadow:0 3px 10px rgba(245,166,35,.25); }
+.bc-card.bc-root { border-width:3px; }
+.bc-card.bc-empty { border-style:dashed; opacity:.5; min-width:150px; }
+.bc-dot { display:inline-block; width:9px; height:9px; border-radius:50%; background:#37c26a; margin-right:2px; }
+.bc-name-row { display:flex; align-items:center; gap:7px; margin-bottom:5px; }
+.bc-name { font-size:18px; font-weight:800; color:#2b3350; }
+.bc-rank { margin-left:auto; font-size:11px; font-weight:700; color:#fff; background:#8b96b3; border-radius:12px; padding:3px 11px; white-space:nowrap; }
+.bc-rank.bc-rank-vip { background:#f5a623; }
+.bc-id { font-size:13px; color:#5a668a; margin-bottom:4px; }
+.bc-meta { font-size:12px; color:#a2aabd; display:flex; align-items:center; gap:8px; }
+.bc-more { margin-left:auto; color:#4a90d0; text-decoration:none; font-size:14px;
+  width:24px; height:24px; display:inline-flex; align-items:center; justify-content:center;
+  border:1px solid #cfe0f2; border-radius:6px; background:#f2f8ff; }
+.bc-more:hover { background:#4a90d0; color:#fff; border-color:#4a90d0; }
+/* 좌/우 위치 배지 */
+.bc-pos { position:absolute; top:-11px; left:16px; font-size:11px; font-weight:800; color:#fff; border-radius:6px; padding:2px 9px; box-shadow:0 1px 3px rgba(0,0,0,.15); }
+.bc-pos-L { background:#4a90d0; }
+.bc-pos-R { background:#e08a3c; }
+/* 세로 커넥터 (부모 → 자식 묶음) */
+.bc-connector { width:2.5px; height:28px; background:#c2cbdd; margin:0 auto; }
+/* 좌/우 자식 배치 */
+.bc-branch { display:flex; justify-content:center; align-items:flex-start; gap:36px; position:relative; padding-top:28px; }
+.bc-branch .bc-child { position:relative; display:flex; flex-direction:column; align-items:center; }
+/* 자식으로 내려가는 세로선 */
+.bc-branch .bc-child::before { content:""; position:absolute; top:-28px; width:2.5px; height:28px; background:#c2cbdd; }
+/* 좌/우 두 자식일 때: 위쪽 가로선 */
+.bc-branch-2::before { content:""; position:absolute; top:0; left:25%; right:25%; height:2.5px; background:#c2cbdd; border-radius:2px; }
+/* 자식 1명일 때는 가로선 불필요 */
+.bc-branch-1 { padding-top:28px; }
+.bc-branch-1 .bc-child::before { left:50%; }
+
 /* ===== 조직도 탭 ===== */
 .tree-tabs { display:flex; gap:6px; border-bottom:2px solid #e2e6ea; }
 .tree-tab { padding:9px 18px; font-size:13px; font-weight:600; color:#777; text-decoration:none;
@@ -210,6 +251,7 @@ table.data td.right, table.data th.right { text-align:right; }
 .tree-summary b { color:#1f6fc9; font-size:14px; }
 .ts-badge { margin-left:auto; font-size:12px; font-weight:700; padding:4px 12px; border-radius:14px; }
 .ts-badge.ts-ok { color:#186a3b; background:#d4efdf; }
+.ts-badge.ts-info { color:#1f5f9c; background:#e3eefb; }
 .ts-badge.ts-warn { color:#a93226; background:#fADBD8; }
 .ts-badge.ts-link { text-decoration:none; cursor:pointer; }
 .ts-badge.ts-link:hover { background:#f5b7b1; }

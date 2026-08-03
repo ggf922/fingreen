@@ -429,41 +429,37 @@ function treeTabs(active: 'recommend' | 'sponsor'): string {
 }
 
 function treeSearchForm(action: string, root: string, depth: number): string {
-  // 전체(999)를 맨 위·기본. 하위는 단계별 제한 옵션.
-  const isFull = depth >= 999
-  const opts = [999, 30, 20, 15, 10, 5]
+  // 좌/우 비교형 이진트리 카드 뷰 — 한 화면에 펼칠 단계(1~8). 기본 3단계.
+  const opts = [2, 3, 4, 5, 6]
   return `
   <form class="searchbar" method="GET" action="${action}">
     <input type="text" name="root" value="${esc(root)}" placeholder="기준 회원ID (비우면 최상위)">
     <select name="depth" class="sel-sm">
-      ${opts.map((d) => `<option value="${d}"${d === depth || (isFull && d === 999) ? ' selected' : ''}>${d >= 999 ? '전체 단계(전 회원)' : d + '단계까지'}</option>`).join('')}
+      ${opts.map((d) => `<option value="${d}"${d === depth ? ' selected' : ''}>${d}단계 펼치기</option>`).join('')}
     </select>
     <button type="submit" class="btn btn-blue btn-sm">조직도 보기</button>
-    <a href="${action}" class="btn btn-gray btn-sm">전체 최상위</a>
+    <a href="${action}" class="btn btn-gray btn-sm">최상위로</a>
   </form>`
 }
 
-// 트리 요약 배너 — 회원목록과의 데이터 일치 여부를 수치로 표시
+// 트리 요약 배너
 interface TreeInfo { html: string; shown: number; total: number; rootName: string; rootId: string; maxDepth: number }
 function treeSummary(t: TreeInfo, action: string, root: string): string {
-  const full = t.shown >= t.total
-  const rootParam = root ? `root=${encodeURIComponent(root)}&` : ''
-  const fullLink = `${action}?${rootParam}depth=999`
+  const isSubtree = !!root
   return `<div class="tree-summary">
-    <span class="ts-item"><i class="fas fa-user-check"></i> 표시 회원 <b>${t.shown}</b> / 전체 <b>${t.total}</b>명</span>
-    <span class="ts-item"><i class="fas fa-layer-group"></i> 최대 깊이 <b>${t.maxDepth}</b>단계</span>
-    <span class="ts-item"><i class="fas fa-crown"></i> 최상위 <b>${esc(t.rootName)}</b> (@${esc(t.rootId)})</span>
-    ${full
-      ? `<span class="ts-badge ts-ok"><i class="fas fa-check-circle"></i> 회원목록 전원 일치</span>`
-      : `<a href="${fullLink}" class="ts-badge ts-warn ts-link"><i class="fas fa-exclamation-triangle"></i> 일부만 표시됨 (깊이 제한) · 클릭하여 전 회원 보기</a>`}
+    <span class="ts-item"><i class="fas fa-user-check"></i> 화면 표시 <b>${t.shown}</b> / 전체 <b>${t.total}</b>명</span>
+    <span class="ts-item"><i class="fas fa-layer-group"></i> 펼친 깊이 <b>${t.maxDepth}</b>단계</span>
+    <span class="ts-item"><i class="fas fa-crown"></i> 기준 회원 <b>${esc(t.rootName)}</b> (@${esc(t.rootId)})</span>
+    <span class="ts-badge ts-info"><i class="fas fa-search-plus"></i> 카드의 확대 아이콘을 누르면 하위 조직으로 이동</span>
+    ${isSubtree ? `<a href="${action}" class="ts-badge ts-ok ts-link"><i class="fas fa-home"></i> 최상위로 돌아가기</a>` : ''}
   </div>`
 }
 
 // ============ 추천 조직도 (recommender_id 기준, 일반 트리) ============
-export function memberRecommendTreeBody(tree: TreeInfo, root: string = '', depth: number = 30): string {
+export function memberRecommendTreeBody(tree: TreeInfo, root: string = '', depth: number = 3): string {
   return `
   ${treeTabs('recommend')}
-  <h4 style="margin:14px 0;color:#444"><i class="fas fa-users"></i> 추천 조직도 (직접추천 · 일반 트리)</h4>
+  <h4 style="margin:14px 0;color:#444"><i class="fas fa-users"></i> 추천 조직도 (직접추천 · 좌/우 이진트리)</h4>
   ${treeSearchForm('/member/tree', root, depth)}
   ${tree.shown ? treeSummary(tree, '/member/tree', root) : ''}
   <div class="tree-viewport">
@@ -472,10 +468,10 @@ export function memberRecommendTreeBody(tree: TreeInfo, root: string = '', depth
 }
 
 // ============ 후원 조직도 (sponsor_id 기준, 2진트리 카드 그래픽) ============
-export function memberSponsorTreeBody(tree: TreeInfo, root: string = '', depth: number = 30): string {
+export function memberSponsorTreeBody(tree: TreeInfo, root: string = '', depth: number = 3): string {
   return `
   ${treeTabs('sponsor')}
-  <h4 style="margin:14px 0;color:#444"><i class="fas fa-sitemap"></i> 후원 조직도 (후원추천 · 2진트리 계보도)</h4>
+  <h4 style="margin:14px 0;color:#444"><i class="fas fa-sitemap"></i> 후원 조직도 (후원추천 · 좌/우 이진트리)</h4>
   ${treeSearchForm('/member/tree/sponsor', root, depth)}
   ${tree.shown ? treeSummary(tree, '/member/tree/sponsor', root) : ''}
   <div class="tree-viewport">
