@@ -545,13 +545,15 @@ function bigCard(m: any, side: string, baseUrl: string, isRoot: boolean, hasHidd
   const isVip = /vip|골드|다이아|플래티넘|특별/i.test(rankRaw)
   const cls = isVip ? 'bc-vip' : 'bc-normal'
   const dot = isVip ? '<span class="bc-dot"></span>' : ''
+  // 배지 라벨: '일반'만 있으면 원본 이미지처럼 '일반회원'으로 표기
+  const rankLabel = rankRaw === '일반' ? '일반회원' : rankRaw
   const posBadge = side ? `<span class="bc-pos bc-pos-${side === '좌' ? 'L' : 'R'}">${side}</span>` : ''
   const drill = hasHidden
     ? `<a class="bc-more" href="${baseUrl}?root=${encodeURIComponent(m.member_id)}" title="이 회원을 최상위로 하위 조직 보기"><i class="fas fa-search-plus"></i></a>`
     : ''
   return `<div class="bc-card ${cls}${isRoot ? ' bc-root' : ''}">
     ${posBadge}
-    <div class="bc-name-row">${dot}<span class="bc-name">${treeEsc(m.name)}</span><span class="bc-rank ${isVip ? 'bc-rank-vip' : ''}">${treeEsc(rankRaw)}</span></div>
+    <div class="bc-name-row">${dot}<span class="bc-name">${treeEsc(m.name)}</span><span class="bc-rank ${isVip ? 'bc-rank-vip' : ''}">${treeEsc(rankLabel)}</span></div>
     <div class="bc-id">@${treeEsc(m.member_id)} · ${treeEsc(m.member_code || '-')}</div>
     <div class="bc-meta">매출 ${Number(m.sales_count) || 0}건 · ${Number(m.c_point) || 0}P ${drill}</div>
   </div>`
