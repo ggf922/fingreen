@@ -32,6 +32,9 @@ Cloudflare Pages + Hono + D1 스택으로 재구축한 프로젝트입니다.
 - ✅ **입출금관리**: 입금내역/출금신청 + 승인·반려 처리
 - ✅ **이머니관리**: 이머니 내역/충전·사용 (잔액 자동계산, 수당 정산 시 자동 지급)
 - ✅ **게시판관리**: 공지/FAQ/Q&A 글쓰기·삭제
+- ✅ **비밀번호 변경**: 환경설정 → 비밀번호 변경(`/settings/password`) / 사이드바 🔑 아이콘
+  - 로그인 본인 계정의 현재 비밀번호 확인 후 새 비밀번호로 변경(SHA-256 해시 저장)
+  - 새 비밀번호 4자 이상·확인 일치 검증, 변경 후 자동 로그아웃 → 재로그인 유도
 
 ## 주요 URL (기능 엔트리)
 | 경로 | 설명 |
@@ -44,6 +47,7 @@ Cloudflare Pages + Hono + D1 스택으로 재구축한 프로젝트입니다.
 | `/commission/history?date=YYYY-MM-DD` | 수당내역 |
 | `/settings/center?branch=&q=` | 센터관리 |
 | `/settings/id`, `/settings/id/new` | ID관리/등록 |
+| `/settings/password` | 비밀번호 변경(로그인 계정) |
 | `/settings/config` | 환경설정 |
 | `/member?q=`, `/member/new`, `/member/tree` | 회원관리 |
 | `/sales?q=`, `/sales/new` | 매출관리 |
